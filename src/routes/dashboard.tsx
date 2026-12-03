@@ -10,7 +10,7 @@ import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, upda
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
-import { fetchListingClaimNotifications, fetchTableReservationNotifications, fetchWpDailyListingViewStats, type DailyListingViewStats, type ListingClaimNotification, type TableReservationNotification } from "@/lib/wp-api";
+import { fetchListingClaimNotifications, fetchOwnerListingClaimNotifications, markOwnerListingClaimNotificationRead, fetchTableReservationNotifications, fetchWpDailyListingViewStats, type DailyListingViewStats, type ListingClaimNotification, type ListingClaimOwnerNotification, type TableReservationNotification } from "@/lib/wp-api";
 import { fetchEventInbox, type EventInboxItem } from "@/lib/events-api";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -542,6 +542,7 @@ function ListingOwnerDashboardPage() {
   const [experienceBookingsLoading, setExperienceBookingsLoading] = useState(false);
   const [ownerNotifications, setOwnerNotifications] = useState<TableReservationNotification[]>([]);
   const [ownerEventNotifications, setOwnerEventNotifications] = useState<EventInboxItem[]>([]);
+  const [ownerClaimNotifications, setOwnerClaimNotifications] = useState<ListingClaimOwnerNotification[]>([]);
   const [adminClaimNotifications, setAdminClaimNotifications] = useState<ListingClaimNotification[]>([]);
   const [ownerNotificationsLoading, setOwnerNotificationsLoading] = useState(false);
   const [ownerNotificationsError, setOwnerNotificationsError] = useState("");
@@ -615,6 +616,7 @@ function ListingOwnerDashboardPage() {
     if (!loggedIn || !email) {
       setOwnerNotifications([]);
       setOwnerEventNotifications([]);
+      setOwnerClaimNotifications([]);
       setAdminClaimNotifications([]);
       return;
     }
@@ -624,10 +626,11 @@ function ListingOwnerDashboardPage() {
     void Promise.all([
       fetchTableReservationNotifications({ data: { email, identityToken: identityToken ?? undefined } }),
       fetchEventInbox({ data: { email, identityToken: identityToken ?? undefined } }).catch(() => ({ items: [], unread: 0 })),
+      fetchOwnerListingClaimNotifications({ data: { email, identityToken: identityToken ?? undefined } }).catch(() => ({ items: [], unread: 0 })),
       isAdministrator
         ? fetchListingClaimNotifications({ data: { email, identityToken: identityToken ?? undefined } }).catch(() => ({ items: [], unread: 0 }))
         : Promise.resolve({ items: [], unread: 0 }),
-    ]).then(([reservationResult, eventResult, claimResult]) => {
+    ]).then(([reservationResult, eventResult, ownerClaimResult, claimResult]) => {
       if (cancelled) return;
       // The inbox endpoints are identity-scoped, not necessarily owner-scoped:
       // a user may also have notifications for experiences/events they booked.
@@ -659,6 +662,7 @@ function ListingOwnerDashboardPage() {
       });
       setOwnerNotifications(ownerTable);
       setOwnerEventNotifications(ownerEvents);
+      setOwnerClaimNotifications(ownerClaimResult.items ?? []);
       setAdminClaimNotifications((claimResult.items ?? []).filter((item) => item.status === "pending"));
     }).catch((reason) => {
       if (!cancelled) setOwnerNotificationsError(reason instanceof Error ? reason.message : "Could not load owner notifications.");
@@ -898,12 +902,12 @@ function ListingOwnerDashboardPage() {
 
   const activeView = view === "menu" ? "overview" : view;
   const totalBookings = (dashboard?.reservations.length ?? 0) + eventBookings.length + experienceBookings.length;
-  const totalNotifications = ownerNotifications.length + ownerEventNotifications.length + adminClaimNotifications.length;
+  const totalNotifications = ownerNotifications.length + ownerEventNotifications.length + ownerClaimNotifications.length + adminClaimNotifications.length;
   const pendingBookings =
     (dashboard?.reservations.filter((item) => ["pending", "pending_review"].includes(item.status)).length ?? 0) +
     eventBookings.filter((item) => ["pending", "pending_payment"].includes(item.status ?? "")).length +
     experienceBookings.filter((item) => ["pending_review", "pending"].includes(item.status)).length;
-  const unreadNotifications = ownerNotifications.filter((item) => !item.read_at).length + ownerEventNotifications.filter((item) => !item.read_at).length + adminClaimNotifications.filter((item) => !item.read_at).length;
+  const unreadNotifications = ownerNotifications.filter((item) => !item.read_at).length + ownerEventNotifications.filter((item) => !item.read_at).length + ownerClaimNotifications.filter((item) => !item.read_at).length + adminClaimNotifications.filter((item) => !item.read_at).length;
 
   const dashboardNav = [
     { key: "overview", label: "Overview", icon: ClipboardList, count: undefined, view: "menu" as const, bookingType: undefined, child: false },
@@ -922,6 +926,15 @@ function ListingOwnerDashboardPage() {
     { key: "experience-bookings", label: "Experience Bookings", icon: Ticket, count: experienceBookings.length, view: "bookings" as const, bookingType: "experiences" as const, child: true },
     { key: "notifications", label: "Notifications", icon: Bell, count: unreadNotifications, view: "notifications" as const, bookingType: undefined, child: false },
   ];
+
+  async function markOwnerClaimNotificationRead(claimId: number) {
+    try {
+      await markOwnerListingClaimNotificationRead({ data: { email, identityToken: identityToken ?? undefined, claimId } });
+      setOwnerClaimNotifications((current) => current.map((claim) => claim.id === claimId ? { ...claim, read_at: new Date().toISOString() } : claim));
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : "Could not mark the claim update as read.");
+    }
+  }
 
   return (
     <div className="xp-partner-shell">
@@ -1210,7 +1223,7 @@ function ListingOwnerDashboardPage() {
                   <article className="xp-partner-panel">
                     <div className="xp-partner-panel-header"><div><h2>Latest notifications</h2><p>Updates from your partner account</p></div><Link to="/dashboard" search={{ view: "notifications" }} className="xp-partner-text-link">View inbox <ArrowLeft className="size-3.5 rotate-180" /></Link></div>
                     {ownerNotificationsLoading ? <div className="xp-partner-empty"><LoaderCircle className="size-5 animate-spin" />Loading notifications…</div> : ownerNotificationsError ? <p role="alert" className="xp-partner-error">{ownerNotificationsError}</p> : totalNotifications === 0 ? <div className="xp-partner-empty"><Bell className="size-5" /><span>You’re all caught up. New booking alerts will appear here.</span></div> : <div className="xp-partner-notice-list">
-                      {[...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "events" as const, bookingId: Number(item.booking_id) || undefined } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } }))].slice(0, 4).map((item) => <Link key={item.key} to="/dashboard" search={item.target} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}
+                      {[...ownerClaimNotifications.map((item) => ({ key: `owner-claim-${item.id}`, title: item.status === "approved" ? "Listing claim approved" : "Listing claim rejected", body: `Your claim for ${item.listing_title} was ${item.status}.`, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } })), ...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "events" as const, bookingId: Number(item.booking_id) || undefined } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } }))].slice(0, 4).map((item) => <Link key={item.key} to="/dashboard" search={item.target} onClick={() => { const match = item.key.match(/^owner-claim-(\d+)$/); if (match && item.unread) void markOwnerClaimNotificationRead(Number(match[1])); }} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}
                     </div>}
                   </article>
 
@@ -1586,7 +1599,7 @@ function ListingOwnerDashboardPage() {
 
             {view === "notifications" && (
               <section className="mt-5">
-<div className="xp-partner-panel-header"><div><h2>Notifications inbox</h2><p>Updates for events, experiences and table reservations. Administrators also see new listing claims here.</p></div><Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setRefreshing(true); setRefreshKey((key) => key + 1); toast.success("Refreshing notifications…"); window.setTimeout(() => setRefreshing(false), 900); }}>Refresh inbox</Button></div>{ownerNotificationsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading notifications…</p> : ownerNotificationsError ? <p role="alert" className="mt-4 text-sm text-destructive">{ownerNotificationsError}</p> : totalNotifications === 0 ? <div className="xp-partner-empty mt-4"><Bell className="size-6" /><span>No notifications yet. New booking and reservation updates will appear here.</span></div> : <div className="xp-partner-notice-list mt-3">{[...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "events" as const } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "table" as const } }))].map((item) => <Link key={item.key} to="/dashboard" search={item.target} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}</div>}</section>
+<div className="xp-partner-panel-header"><div><h2>Notifications inbox</h2><p>Updates for bookings and listing claim decisions. Administrators also see new claims to review.</p></div><Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setRefreshing(true); setRefreshKey((key) => key + 1); toast.success("Refreshing notifications…"); window.setTimeout(() => setRefreshing(false), 900); }}>Refresh inbox</Button></div>{ownerNotificationsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading notifications…</p> : ownerNotificationsError ? <p role="alert" className="mt-4 text-sm text-destructive">{ownerNotificationsError}</p> : totalNotifications === 0 ? <div className="xp-partner-empty mt-4"><Bell className="size-6" /><span>No notifications yet. Booking updates and listing claim decisions will appear here.</span></div> : <div className="xp-partner-notice-list mt-3">{[...ownerClaimNotifications.map((item) => ({ key: `owner-claim-${item.id}`, title: item.status === "approved" ? "Listing claim approved" : "Listing claim rejected", body: `Your claim for ${item.listing_title} was ${item.status}.`, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } })), ...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "events" as const } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "table" as const } }))].map((item) => <Link key={item.key} to="/dashboard" search={item.target} onClick={() => { const match = item.key.match(/^owner-claim-(\d+)$/); if (match && item.unread) void markOwnerClaimNotificationRead(Number(match[1])); }} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}</div>}</section>
             )}
 
           </main>
