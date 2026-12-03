@@ -349,6 +349,18 @@ if (!class_exists('XPLORE_Listing_Verification')) {
             return true;
         }
 
+        public static function owner_bridge_permission(\WP_REST_Request $request) {
+            $bridge = self::bridge_permission($request);
+            if (is_wp_error($bridge)) {
+                return $bridge;
+            }
+            $email = sanitize_email((string) $request->get_param('owner_email'));
+            if (!$email) {
+                return new \WP_Error('xplore_claim_owner_required', __('Owner email is required.', 'xplore-listing-verification'), ['status' => 400]);
+            }
+            return true;
+        }
+
         // WordPress invokes this method from its REST server, so it must be public.
         public static function admin_bridge_permission(\WP_REST_Request $request) {
             $bridge = self::bridge_permission($request);
@@ -443,7 +455,7 @@ if (!class_exists('XPLORE_Listing_Verification')) {
             register_rest_route('xplore/v1', '/listing-claims/mine', [
                 'methods' => 'GET',
                 'callback' => [__CLASS__, 'owner_claim_notifications'],
-                'permission_callback' => [__CLASS__, 'bridge_permission'],
+                'permission_callback' => [__CLASS__, 'owner_bridge_permission'],
             ]);
 
             register_rest_route('xplore/v1', '/listing-claims/mine/read', [
