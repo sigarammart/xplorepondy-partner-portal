@@ -6768,6 +6768,16 @@ export type ListingClaimNotification = {
   created_at: string;
 };
 
+export type ListingClaimOwnerNotification = {
+  id: number;
+  listing_id: number;
+  listing_title: string;
+  listing_url: string;
+  status: "approved" | "rejected";
+  read_at: string | null;
+  created_at: string;
+};
+
 async function listingClaimBridgeRequest(path: string, options: RequestInit = {}) {
   const secret = process.env.WP_SOCIAL_SESSION_BRIDGE_SECRET?.trim();
   if (!secret) throw new Error("The PWA WordPress bridge is not configured.");
@@ -6831,6 +6841,34 @@ export const updateListingClaimStatus = createServerFn({ method: "POST" })
       }),
     });
     return { ok: Boolean(payload?.ok), status: String(payload?.status ?? data.status) as typeof data.status };
+  });
+
+export const fetchOwnerListingClaimNotifications = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+    const email = data.email.trim().toLowerCase();
+    await assertNotificationCallerEmail(email, data.identityToken);
+    const payload = await listingClaimBridgeRequest("/mine?owner_email=" + encodeURIComponent(email));
+    const items = Array.isArray(payload?.items) ? payload.items as ListingClaimOwnerNotification[] : [];
+    return { items, unread: Number(payload?.unread ?? 0) };
+  });
+
+export const markOwnerListingClaimNotificationRead = createServerFn({ method: "POST" })
+  .validator(z.object({
+    email: z.string().trim().email(),
+    identityToken: z.string().max(4096).optional(),
+    claimId: z.number().int().positive(),
+  }))
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const email = data.email.trim().toLowerCase();
+    await assertNotificationCallerEmail(email, data.identityToken);
+    const payload = await listingClaimBridgeRequest("/mine/read", {
+      method: "POST",
+      body: JSON.stringify({ owner_email: email, claim_id: data.claimId }),
+    });
+    return { ok: Boolean(payload?.ok) };
   });
 
 export const fetchTableReservationNotifications = createServerFn({ method: "GET" })
