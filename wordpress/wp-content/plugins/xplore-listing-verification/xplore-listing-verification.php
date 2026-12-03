@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Xplore Listing Verification
  * Description: Displays verified and unverified listing status and provides an in-app claim bridge for Xplore Pondy.
- * Version: 1.5.2
+ * Version: 1.5.3
  * Author: Xplore Pondy
  * Text Domain: xplore-listing-verification
  */
@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) {
 
 if (!class_exists('XPLORE_Listing_Verification')) {
     final class XPLORE_Listing_Verification {
-        const VERSION = '1.5.2';
+        const VERSION = '1.5.3';
         const SHORTCODE = 'xplore_listing_verification';
         const TABLE_SUFFIX = 'xplore_listing_claims';
 
@@ -439,6 +439,18 @@ if (!class_exists('XPLORE_Listing_Verification')) {
                 'callback' => [__CLASS__, 'update_claim_status'],
                 'permission_callback' => [__CLASS__, 'admin_bridge_permission'],
             ]);
+
+            register_rest_route('xplore/v1', '/listing-claims/mine', [
+                'methods' => 'GET',
+                'callback' => [__CLASS__, 'owner_claim_notifications'],
+                'permission_callback' => [__CLASS__, 'bridge_permission'],
+            ]);
+
+            register_rest_route('xplore/v1', '/listing-claims/mine/read', [
+                'methods' => 'POST',
+                'callback' => [__CLASS__, 'mark_owner_claim_notification_read'],
+                'permission_callback' => [__CLASS__, 'bridge_permission'],
+            ]);
         }
 
         private static function save_claim_legacy_post($listing_id, $first_name, $last_name, $email, $phone, $details) {
@@ -835,6 +847,61 @@ if (!class_exists('XPLORE_Listing_Verification')) {
             ];
         }
 
+        public static function owner_claim_notifications(\WP_REST_Request $request) {
+            $email = strtolower(trim(sanitize_email((string) $request->get_param('owner_email'))));
+            if (!$email) {
+                return new \WP_Error('xplore_claim_owner_required', __('Owner email is required.', 'xplore-listing-verification'), ['status' => 400]);
+            }
+
+            $ids = get_posts([
+                'post_type' => 'xplore_listing_claim',
+                'post_status' => 'publish',
+                'posts_per_page' => 50,
+                'fields' => 'ids',
+                'meta_key' => '_owner_notification_created_at',
+                'orderby' => 'meta_value',
+                'order' => 'DESC',
+                'meta_query' => [
+                    ['key' => '_email', 'value' => $email, 'compare' => '='],
+                    ['key' => '_claim_status', 'value' => ['approved', 'rejected'], 'compare' => 'IN'],
+                    ['key' => '_owner_notification_created_at', 'compare' => 'EXISTS'],
+                ],
+            ]);
+
+            $items = [];
+            foreach ($ids as $claim_id) {
+                $listing = self::legacy_claim_listing_details($claim_id);
+                $created = (string) get_post_meta($claim_id, '_owner_notification_created_at', true);
+                if (!$created) continue;
+                $items[] = [
+                    'id' => (int) $claim_id,
+                    'listing_id' => (int) ($listing['listing_id'] ?? 0),
+                    'listing_title' => (string) ($listing['listing_title'] ?? __('Unknown listing', 'xplore-listing-verification')),
+                    'listing_url' => (string) ($listing['listing_url'] ?? ''),
+                    'status' => (string) get_post_meta($claim_id, '_claim_status', true),
+                    'read_at' => get_post_meta($claim_id, '_owner_read_at', true) ?: null,
+                    'created_at' => mysql_to_rfc3339(get_gmt_from_date($created)),
+                ];
+            }
+
+            return rest_ensure_response(['items' => $items, 'unread' => count(array_filter($items, static function ($item) { return empty($item['read_at']); }))]);
+        }
+
+        public static function mark_owner_claim_notification_read(\WP_REST_Request $request) {
+            $email = strtolower(trim(sanitize_email((string) $request->get_param('owner_email'))));
+            $claim_id = absint($request->get_param('claim_id'));
+            if (!$email || !$claim_id || get_post_type($claim_id) !== 'xplore_listing_claim') {
+                return new \WP_Error('xplore_claim_not_found', __('Claim notification could not be found.', 'xplore-listing-verification'), ['status' => 404]);
+            }
+            $claim_email = strtolower(trim((string) get_post_meta($claim_id, '_email', true)));
+            $status = (string) get_post_meta($claim_id, '_claim_status', true);
+            if (!hash_equals($claim_email, $email) || !in_array($status, ['approved', 'rejected'], true) || !get_post_meta($claim_id, '_owner_notification_created_at', true)) {
+                return new \WP_Error('xplore_claim_not_found', __('Claim notification could not be found.', 'xplore-listing-verification'), ['status' => 404]);
+            }
+            update_post_meta($claim_id, '_owner_read_at', current_time('mysql'));
+            return rest_ensure_response(['ok' => true]);
+        }
+
         public static function admin_claims(\WP_REST_Request $request) {
             /*
              * WordPress CPT is the authoritative claim record.
@@ -1062,8 +1129,13 @@ if (!class_exists('XPLORE_Listing_Verification')) {
                     }
                 }
 
+                $previous_status = (string) get_post_meta($claim_id, '_claim_status', true);
                 update_post_meta($claim_id, '_claim_status', $status);
                 update_post_meta($claim_id, '_admin_read_at', $now);
+                if ($previous_status !== $status && in_array($status, ['approved', 'rejected'], true)) {
+                    update_post_meta($claim_id, '_owner_notification_created_at', current_time('mysql'));
+                    update_post_meta($claim_id, '_owner_read_at', '');
+                }
 
                 return rest_ensure_response([
                     'ok' => true,
