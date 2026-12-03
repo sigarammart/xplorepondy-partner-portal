@@ -461,7 +461,7 @@ if (!class_exists('XPLORE_Listing_Verification')) {
             register_rest_route('xplore/v1', '/listing-claims/mine/read', [
                 'methods' => 'POST',
                 'callback' => [__CLASS__, 'mark_owner_claim_notification_read'],
-                'permission_callback' => [__CLASS__, 'bridge_permission'],
+                'permission_callback' => [__CLASS__, 'owner_bridge_permission'],
             ]);
         }
 
