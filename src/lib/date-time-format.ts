@@ -49,6 +49,13 @@ export function formatDisplayDate(value: string | Date | null | undefined): stri
 export function formatDisplayTime(value: string | null | undefined): string {
   if (!value) return "—";
   const raw = value.trim();
+  const timeOnly = raw.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/);
+  if (timeOnly) {
+    const hour = Number(timeOnly[1]);
+    const minute = Number(timeOnly[2]);
+    if (hour <= 23 && minute <= 59) return formatTimeParts({ hour, minute });
+    return raw;
+  }
   const local = parseLocalDateTime(raw);
   if (local) return formatTimeParts(local);
   const parsed = new Date(raw);
