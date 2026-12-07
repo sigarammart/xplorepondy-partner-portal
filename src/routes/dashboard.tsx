@@ -270,7 +270,7 @@ function OwnerBookings({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="font-semibold">{listing?.title ?? `Listing #${reservation.listingId}`}</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{formatReservationId(reservation.id)}</span>{reservation.createdAt ? ` · Booked on ${formatDisplayDate(reservation.createdAt)} ${formatDisplayTime(reservation.createdAt.slice(11, 16))}` : ""}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{formatReservationId(reservation.id)}</span>{reservation.createdAt ? ` · Booked on ${formatDisplayDateTime(reservation.createdAt)}` : ""}</p>
                     <p className="mt-2 text-sm text-foreground">Reservation Date: {formatDisplayDate(reservation.reservationDate)}</p>
                     <p className="text-sm text-foreground">Time: {formatDisplayTime(reservation.startTime)}–{formatDisplayTime(reservation.endTime)}</p>
                     <p className="text-sm text-foreground">No. of Guests: {reservation.guests}</p>
@@ -300,7 +300,7 @@ function OwnerBookings({
                 </div>
                 {reservation.checkedIn && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-600">
                   <span className="font-semibold">Checked in</span>
-                  {reservation.checkedInAt ? <span>{formatDisplayDate(reservation.checkedInAt)} at {formatDisplayTime(reservation.checkedInAt.slice(11, 16))}</span> : <span>Check-in recorded</span>}
+                  {reservation.checkedInAt ? <span>{formatDisplayDateTime(reservation.checkedInAt)}</span> : <span>Check-in recorded</span>}
                 </div>}
                 {reservation.notes?.trim() && <div className="mt-3 p-3 text-sm"><p className="mb-1 text-xs font-semibold text-muted-foreground">Customer notes</p><p className="whitespace-pre-wrap break-words">{reservation.notes}</p></div>}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
@@ -359,8 +359,8 @@ function EventOwnerBookingCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-semibold">{booking.event_title || "Event"}</h3>
-          <p className="text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{booking.id}</span>{booking.created_at ? ` · Booked on ${formatDisplayDate(booking.created_at)} ${formatDisplayTime(booking.created_at.slice(11, 16))}` : ""}</p>
-          {booking.start_datetime && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground"><CalendarDays className="size-3.5 shrink-0" /> Event date: {formatDisplayDate(booking.start_datetime)} {formatDisplayTime(booking.start_datetime.slice(11, 16))}{booking.venue_name ? ` · ${booking.venue_name}` : ""}</p>}
+          <p className="text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{booking.id}</span>{booking.created_at ? ` · Booked on ${formatDisplayDateTime(booking.created_at)}` : ""}</p>
+          {booking.start_datetime && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground"><CalendarDays className="size-3.5 shrink-0" /> Event date: {formatDisplayDateTime(booking.start_datetime)}{booking.venue_name ? ` · ${booking.venue_name}` : ""}</p>}
         </div>
         <span className={`rounded-full px-2 py-1 text-xs capitalize ${booking.checked_in ? "bg-emerald-500/10 text-emerald-600" : "bg-muted"}`}>{booking.checked_in ? "Checked in" : (booking.status || "unknown").replace(/_/g, " ")}</span>
       </div>
@@ -431,7 +431,7 @@ function ExperienceOwnerBookingCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-semibold">{booking.experience_title}</h3>
-          <p className="text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{booking.id}</span>{booking.submitted_at ? ` · Submitted ${formatDisplayDate(booking.submitted_at)} ${formatDisplayTime(booking.submitted_at.slice(11, 16))}` : ""}</p>
+          <p className="text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{booking.id}</span>{booking.submitted_at ? ` · Submitted ${formatDisplayDateTime(booking.submitted_at)}` : ""}</p>
           <p className="mt-2 text-sm font-medium text-foreground">Tour Date: {formatDisplayDate(booking.date)} · {formatDisplayTime(booking.time)} · {booking.participants} participant(s)</p>
         </div>
         <span className={`rounded-full px-2 py-1 text-xs capitalize ${booking.checked_in ? "bg-emerald-500/10 text-emerald-600" : "bg-muted"}`}>{booking.checked_in ? "Checked in" : booking.status.replace(/_/g, " ")}</span>
@@ -439,7 +439,7 @@ function ExperienceOwnerBookingCard({
       <div className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
         <span><strong>{booking.name || "Customer"}</strong></span>
         <span>{booking.email || "No email"}{booking.phone ? ` · ${booking.phone}` : ""}</span>
-        <span>Submitted {booking.submitted_at ? formatDisplayDate(booking.submitted_at) : "date unavailable"}</span>{booking.checked_in && <span className="font-medium text-emerald-600">Checked in {booking.checked_in_at ? `${formatDisplayDate(booking.checked_in_at)} ${formatDisplayTime(booking.checked_in_at.slice(11, 16))}` : ""}</span>}
+        <span>Submitted {booking.submitted_at ? formatDisplayDate(booking.submitted_at) : "date unavailable"}</span>{booking.checked_in && <span className="font-medium text-emerald-600">Checked in {booking.checked_in_at ? `${formatDisplayDateTime(booking.checked_in_at)}` : ""}</span>}
       </div>
       {booking.notes?.trim() && <div className="mt-3 rounded-lg bg-muted/60 p-3 text-sm"><p className="mb-1 text-xs font-semibold text-muted-foreground">Notes from customer</p><p className="whitespace-pre-wrap break-words">{booking.notes}</p></div>}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
