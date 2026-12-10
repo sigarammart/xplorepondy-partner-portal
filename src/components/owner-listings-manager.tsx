@@ -392,7 +392,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
         source = {
           ...item,
           title: titleValue ? titleValue.replace(/&#8217;/g, "’").replace(/&#038;/g, "&").replace(/&#8211;/g, "–").replace(/&#8212;/g, "—").replace(/&amp;/g, "&").replace(/<[^>]*>/g, "").trim() : item.title,
-          description: descriptionValue ? descriptionValue.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/p>/gi, "\n\n").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#8217;/g, "’").trim() : item.description,
+          description: descriptionValue ?? item.description,
           url: raw.link ?? item.url,
           fields,
           categories: Object.keys(taxonomyTerms).length ? taxonomyTerms : item.categories,
