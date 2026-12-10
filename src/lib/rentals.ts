@@ -239,7 +239,8 @@ export const fetchRentalRequests = createServerFn({ method: "GET" })
     const query = new URLSearchParams();
     if (data.status) query.set("status", data.status);
     if (data.vehicleId) query.set("vehicle_id", String(data.vehicleId));
-    const suffix = query.size ? "?" + query.toString() : "";
+    const queryString = query.toString();
+    const suffix = queryString ? "?" + queryString : "";
     return rentalRequest("/wp-json/xplore-rentals/v1/partner/requests" + suffix, "GET", data) as Promise<{ items: RentalRequest[]; total: number }>;
   });
 
