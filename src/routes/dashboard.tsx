@@ -485,8 +485,8 @@ function ListingClaimRequired({ loading, onRefresh }: { loading: boolean; onRefr
     <section className="mt-5 flex min-h-[320px] items-center justify-center rounded-3xl border border-border/70 bg-card p-6 text-center sm:p-10">
       <div className="mx-auto flex max-w-xl flex-col items-center">
         <span className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Store className="size-8" /></span>
-        <h2 className="mt-5 font-display text-2xl font-semibold">Your account cannot manage this feature yet.</h2>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">Your account cannot manage rental vehicles, XP Ads, listing moderators or listing statistics until you claim a listing. Claim an existing business or place on Xplore Pondy and wait for the Xplore Pondy team to approve your request. Once approved, these partner tools will become available automatically.</p>
+        <h2 className="mt-5 font-display text-2xl font-semibold">Your account cannot manage rental vehicles.</h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">Please claim an existing business or place on Xplore Pondy to use this feature. Search for your business in My Listings, submit a claim and wait for the Xplore Pondy team to approve it. An approved listing claim also unlocks XP Ads, Listing Moderators and Statistics in your Partner Workspace.</p>
         {loading ? (
           <p className="mt-5 inline-flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Checking your listing access…</p>
         ) : (
