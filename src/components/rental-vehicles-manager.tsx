@@ -497,7 +497,7 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
           </div>
           <Button type="button" size="sm" variant="outline" disabled={requestsLoading} onClick={() => void loadRequests()}><RefreshCw className={`mr-2 size-4 ${requestsLoading ? "animate-spin" : ""}`}/>Refresh requests</Button>
         </div>
-        <div className="grid grid-cols-2 gap-2 border-b border-border/70 p-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 border-b border-border/70 p-3 sm:grid-cols-5">
           {([
             ["all","All requests"],["pending","New"],["approved","Approved"],["declined","Declined"],
           ] as const).map(([value,label]) => {
@@ -515,7 +515,8 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
                 const vehicleName = item.vehicle ? [item.vehicle.brand,item.vehicle.model,item.vehicle.variant].filter(Boolean).join(" ") : `Vehicle #${item.vehicle_id}`;
                 const busy = requestBusyId === item.id;
                 const phoneDigits = item.customer_phone.replace(/[^0-9+]/g,"");
-                const whatsappDigits = item.customer_phone.replace(/\D/g,"");
+                const rawWhatsappDigits = item.customer_phone.replace(/\D/g,"");
+                const whatsappDigits = rawWhatsappDigits.length === 10 ? "91" + rawWhatsappDigits : rawWhatsappDigits;
                 const chatText = encodeURIComponent(`Hello ${item.customer_name}, regarding your Xplore Pondy rental request ${item.request_code} for ${vehicleName}.`);
                 return <article key={item.id} className="p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
