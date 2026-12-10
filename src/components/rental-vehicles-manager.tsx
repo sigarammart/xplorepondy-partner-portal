@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { createRentalVehicle, deleteRentalVehicle, fetchRentalMedia, fetchRentalVehicles, fetchRentalRequests, updateRentalRequest, uploadRentalMedia, updateRentalVehicle, type RentalMediaItem, type RentalVehicle, type RentalRequest } from "@/lib/rentals";
 
 type RentalForm = {
+  listingId: string;
   vehicleType: "bicycle" | "bike" | "car";
   bikeSubtype: "scooter" | "e-scooter" | "bike" | "e-bike";
   brand: string; model: string; variant: string; registrationYear: string;
@@ -140,6 +141,7 @@ function buildTermsConditions(form: RentalForm) {
 }
 
 const emptyForm: RentalForm = {
+  listingId: "",
   vehicleType: "bicycle", bikeSubtype: "bike", brand: "", model: "", variant: "", registrationYear: "",
   fuelType: "", transmission: "", engineCc: "", seatingCapacity: "", hasAc: false, helmetsIncluded: false,
   description: "", totalAvailable: "1", customPlans: [], amenities: [], termsPresetRows: defaultTermsPresetRows(), additionalTerms: [], termsConditions: "", advanceBookingHours: "2",
@@ -162,6 +164,7 @@ function toForm(vehicle: RentalVehicle): RentalForm {
   const presetTexts = new Set(rentalTermPresets.map((term) => term.text));
   const additionalTerms = existingTerms.filter((line) => !presetTexts.has(line)).map((text) => ({ text, enabled: true }));
   return {
+    listingId: vehicle.listing_id ? String(vehicle.listing_id) : "",
     vehicleType: vehicle.vehicle_type, bikeSubtype: vehicle.bike_subtype || "bike", brand: vehicle.brand, model: vehicle.model, variant: vehicle.variant,
     registrationYear: vehicle.registration_year ? String(vehicle.registration_year) : "",
     fuelType: vehicle.fuel_type, transmission: vehicle.transmission, engineCc: vehicle.engine_cc ? String(vehicle.engine_cc) : "",
@@ -180,8 +183,11 @@ function toForm(vehicle: RentalVehicle): RentalForm {
   };
 }
 
-export function RentalVehiclesManager({ email, identityToken, isAdministrator = false }: { email?: string; identityToken?: string; isAdministrator?: boolean }) {
+type RentalListingOption = { id: number; title: string; url?: string };
+
+export function RentalVehiclesManager({ email, identityToken, isAdministrator = false, listings = [] }: { email?: string; identityToken?: string; isAdministrator?: boolean; listings?: RentalListingOption[] }) {
   const identity = { email, identityToken };
+  const availableListings = listings.filter((item) => Number.isSafeInteger(item.id) && item.id > 0 && item.title.trim());
   const [vehicles, setVehicles] = useState<RentalVehicle[]>([]);
   const [requests, setRequests] = useState<RentalRequest[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(true);
@@ -255,9 +261,9 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
 
   const filtered = useMemo(() => vehicles.filter((v) => typeFilter === "all" || v.vehicle_type === typeFilter), [vehicles, typeFilter]);
 
-  function startNew(type: "bike" | "car") {
+  function startNew(type: "bicycle" | "bike" | "car") {
     setEditing(null);
-    setForm({ ...emptyForm, vehicleType: type });
+    setForm({ ...emptyForm, listingId: "", vehicleType: type });
     setFormStatus("draft");
     setFormOpen(true);
   }
@@ -276,6 +282,7 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
     setEditing(null);
     setForm({
       ...emptyForm,
+      listingId: form.listingId,
       vehicleType: preset.vehicleType,
       bikeSubtype: preset.vehicleType === "bike" ? (preset.note.toLowerCase().includes("scooter") ? "scooter" : "bike") : "bike",
       brand: preset.brand,
@@ -398,6 +405,10 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
     const weekdayPrice = Number(form.pricePerWeekday || form.pricePerDay);
     const weekendPrice = Number(form.pricePerWeekend || form.pricePerDay);
     const combinedTerms = buildTermsConditions(form).trim();
+    if (!form.listingId || !availableListings.some((listing) => listing.id === Number(form.listingId))) {
+      setError("Choose a listing you own before saving this rental vehicle.");
+      return;
+    }
     if (combinedTerms.length > 1000) {
       setError("Terms & Conditions must be 1000 characters or less.");
       return;
@@ -408,7 +419,7 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
     }
     setSaving(true); setError("");
     const payload = {
-      email, identityToken, vehicleType: form.vehicleType, bikeSubtype: form.vehicleType === "bike" ? form.bikeSubtype : undefined, brand: form.brand.trim(), model: form.model.trim(), variant: form.variant.trim(),
+      email, identityToken, listingId: Number(form.listingId), vehicleType: form.vehicleType, bikeSubtype: form.vehicleType === "bike" ? form.bikeSubtype : undefined, brand: form.brand.trim(), model: form.model.trim(), variant: form.variant.trim(),
       registrationYear: form.registrationYear ? Number(form.registrationYear) : null,
       fuelType: form.fuelType.trim(), transmission: form.transmission.trim(), engineCc: form.engineCc ? Number(form.engineCc) : null,
       seatingCapacity: form.seatingCapacity ? Number(form.seatingCapacity) : null, hasAc: form.hasAc, helmetsIncluded: form.helmetsIncluded,
@@ -449,7 +460,7 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
     setSaving(true); setError("");
     try {
       const updated = await updateRentalVehicle({ data: {
-        email, identityToken, vehicleId: vehicle.id, vehicleType: vehicle.vehicle_type, bikeSubtype: vehicle.vehicle_type === "bike" ? (vehicle.bike_subtype || "bike") : undefined, brand: vehicle.brand, model: vehicle.model,
+        email, identityToken, vehicleId: vehicle.id, ...(vehicle.listing_id ? { listingId: vehicle.listing_id } : {}), vehicleType: vehicle.vehicle_type, bikeSubtype: vehicle.vehicle_type === "bike" ? (vehicle.bike_subtype || "bike") : undefined, brand: vehicle.brand, model: vehicle.model,
         variant: vehicle.variant, registrationYear: vehicle.registration_year, fuelType: vehicle.fuel_type, transmission: vehicle.transmission,
         engineCc: vehicle.engine_cc, seatingCapacity: vehicle.seating_capacity, hasAc: vehicle.has_ac, helmetsIncluded: vehicle.helmets_included,
         description: vehicle.description, totalAvailable: vehicle.total_available ?? 1, customPlans: vehicle.custom_plans ?? [], amenities: vehicle.amenities ?? [], termsConditions: vehicle.terms_conditions ?? "", pricePerHour: vehicle.price_per_hour, pricePerDay: vehicle.price_per_day,
@@ -484,8 +495,8 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
         <div><div className="flex items-center gap-3"><div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><CarFront className="size-6" /></div><div><h2 className="font-display text-2xl font-semibold">Rental Vehicles</h2><p className="text-sm text-muted-foreground">Manage bikes and cars available for online rental.</p></div></div></div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}><RefreshCw className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />Refresh</Button>
-          <Button size="sm" onClick={() => startNew("bicycle")}><Plus className="mr-2 size-4" />Add bicycle</Button>
-          <Button size="sm" variant="outline" onClick={() => startNew("car")}><Plus className="mr-2 size-4" />Add car</Button>
+          <Button size="sm" disabled={availableListings.length === 0} onClick={() => startNew("bicycle")}><Plus className="mr-2 size-4" />Add bicycle</Button>
+          <Button size="sm" variant="outline" disabled={availableListings.length === 0} onClick={() => startNew("car")}><Plus className="mr-2 size-4" />Add car</Button>
         </div>
       </div>
 
@@ -615,7 +626,7 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
       {loading ? (
         <div className="mt-6 space-y-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="xp-skeleton h-28 rounded-2xl" />)}</div>
       ) : filtered.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-border p-8 text-center"><CarFront className="mx-auto size-9 text-muted-foreground" /><h3 className="mt-3 font-semibold">No rental vehicles yet</h3><p className="mt-1 text-sm text-muted-foreground">Add your first bicycle, bike or car to start building your rental inventory.</p><div className="mt-4 flex justify-center gap-2"><Button onClick={() => startNew("bicycle")}><Bike className="mr-2 size-4" />Add bicycle</Button><Button variant="outline" onClick={() => startNew("bike")}><Bike className="mr-2 size-4" />Add bike</Button><Button variant="outline" onClick={() => startNew("car")}><CarFront className="mr-2 size-4" />Add car</Button></div></div>
+        <div className="mt-6 rounded-2xl border border-dashed border-border p-8 text-center"><CarFront className="mx-auto size-9 text-muted-foreground" /><h3 className="mt-3 font-semibold">No rental vehicles yet</h3><p className="mt-1 text-sm text-muted-foreground">Add your first bicycle, bike or car to start building your rental inventory.</p><div className="mt-4 flex justify-center gap-2"><Button disabled={availableListings.length === 0} onClick={() => startNew("bicycle")}><Bike className="mr-2 size-4" />Add bicycle</Button><Button variant="outline" disabled={availableListings.length === 0} onClick={() => startNew("bike")}><Bike className="mr-2 size-4" />Add bike</Button><Button variant="outline" disabled={availableListings.length === 0} onClick={() => startNew("car")}><CarFront className="mr-2 size-4" />Add car</Button></div></div>
       ) : (
         <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((vehicle) => (
@@ -626,6 +637,7 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
               </div>
               <div className="p-4">
                 <div className="flex items-start justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{vehicle.vehicle_type}</p><h3 className="mt-1 text-lg font-semibold">{vehicle.brand} {vehicle.model}</h3>{vehicle.variant && <p className="text-sm text-muted-foreground">{vehicle.variant}</p>}</div><div className="grid grid-cols-2 gap-3 text-right"><div><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Mon–Thu</p><p className="font-bold text-primary">{money(vehicle.price_per_weekday)}</p></div><div><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Fri–Sun</p><p className="font-bold text-primary">{money(vehicle.price_per_weekend)}</p></div></div></div>
+                <div className="mt-3 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs"><span className="font-semibold text-foreground">Listing:</span> {vehicle.listing_title || availableListings.find((listing) => listing.id === vehicle.listing_id)?.title || (vehicle.listing_id ? `Listing #${vehicle.listing_id}` : "Not linked")}</div>
                 {isAdministrator && <div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs"><span className="font-semibold text-foreground">Owner:</span> {vehicle.owner_name || (vehicle.owner_user_id ? `User #${vehicle.owner_user_id}` : "Unknown owner")}</div>}
                 <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted-foreground"><span>{vehicle.fuel_type || "Fuel —"}</span><span>{vehicle.transmission || "Transmission —"}</span><span>{vehicle.vehicle_type === "bicycle" ? "Bicycle" : vehicle.vehicle_type === "bike" && vehicle.engine_cc ? `${vehicle.engine_cc} cc` : vehicle.seating_capacity ? `${vehicle.seating_capacity} seats` : "Specs —"}</span><span>Deposit {money(vehicle.security_deposit)}</span></div>
                 {isAdministrator && (
@@ -648,6 +660,26 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
           <div className="mx-auto my-4 max-w-4xl rounded-3xl bg-card shadow-2xl ring-1 ring-border/70">
             <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-3xl border-b border-border bg-card/95 px-5 py-4 backdrop-blur sm:px-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{editing ? "Edit rental vehicle" : "New rental vehicle"}</p><h2 className="mt-1 text-xl font-semibold">{form.vehicleType === "bicycle" ? "Bicycle details" : form.vehicleType === "bike" ? "Bike details" : "Car details"}</h2></div><button type="button" onClick={() => setFormOpen(false)} className="rounded-full p-2 hover:bg-muted" aria-label="Close"><X className="size-5" /></button></div>
             <form onSubmit={(event) => void save(event)} className="space-y-6 p-5 sm:p-6">
+              <section className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><CarFront className="size-5"/></div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold">Attach vehicle to a listing</h3>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">Choose one of your own Xplore Pondy listings. This vehicle will be associated with that listing in the rental catalogue.</p>
+                  </div>
+                </div>
+                <label className="mt-4 block text-sm font-medium">
+                  Your listing <span className="text-destructive">*</span>
+                  <select required value={form.listingId} onChange={(event) => setField("listingId", event.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+                    <option value="">Select a listing you own</option>
+                    {form.listingId && !availableListings.some((listing) => String(listing.id) === form.listingId) && <option value={form.listingId}>Listing #{form.listingId} — no longer in your owned listings</option>}
+                    {availableListings.map((listing) => <option key={listing.id} value={String(listing.id)}>{listing.title}</option>)}
+                  </select>
+                </label>
+                {availableListings.length === 0 ? (
+                  <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">No listings are available on your account. Add or claim a listing first, then return here to attach rental vehicles.</p>
+                ) : <p className="mt-2 text-[11px] text-muted-foreground">{availableListings.length} listing{availableListings.length === 1 ? "" : "s"} available on your account.</p>}
+              </section>
               <section><h3 className="font-semibold">Vehicle type</h3><div className="mt-3"><div className="rounded-2xl border border-primary bg-primary/5 p-4 ring-1 ring-primary"><div className="flex items-center gap-3">{form.vehicleType === "car" ? <CarFront className="size-6 text-primary" /> : <Bike className="size-6 text-primary" />}<div><span className="block font-semibold">{form.vehicleType === "bicycle" ? "Bicycle" : form.vehicleType === "bike" ? "Bike" : "Car"}</span><span className="text-xs text-muted-foreground">{form.vehicleType === "bicycle" ? "Cycles and electric bicycles" : form.vehicleType === "bike" ? "Motorcycles and scooters" : "Cars and compact vehicles"}</span></div></div></div></div></section>
               <section><h3 className="font-semibold">Basic information</h3>{!isAdministrator && editing && <p className="mt-1 text-xs text-muted-foreground">Brand and model are fixed after submission because they determine the public vehicle grouping.</p>}<div className="mt-3 grid gap-4 sm:grid-cols-2"><Field label="Brand *" value={form.brand} onChange={(v) => setField("brand", v)} placeholder="Royal Enfield" disabled={!isAdministrator && editing} /><Field label="Model *" value={form.model} onChange={(v) => setField("model", v)} placeholder="Classic 350" disabled={!isAdministrator && editing} /><Field label="Variant" value={form.variant} onChange={(v) => setField("variant", v)} placeholder="Signals / Standard" />{form.vehicleType === "bike" && <label className="block"><span className="mb-1.5 block text-sm font-medium">Bike category *</span><select value={form.bikeSubtype} onChange={(e) => setField("bikeSubtype", e.target.value)} className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary/30"><option value="scooter">Scooter</option><option value="e-scooter">E-Scooter</option><option value="bike">Bike</option><option value="e-bike">E-Bike</option></select></label>}<Field label="Registration year" type="number" value={form.registrationYear} onChange={(v) => setField("registrationYear", v)} placeholder="2024" /><Field label={form.vehicleType === "bicycle" ? "Drive type" : "Fuel type"} value={form.fuelType} onChange={(v) => setField("fuelType", v)} placeholder={form.vehicleType === "bicycle" ? "Pedal / Electric" : "Petrol / Electric / Diesel"} /><label className="block text-sm"><span className="font-medium">Transmission</span><select value={form.transmission} onChange={(e) => setField("transmission", e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"><option value="">Select transmission</option>{(form.vehicleType === "bicycle" ? ["Standard", "Single-speed", "Geared"] : ["Manual", "Automatic", "AMT", "CVT", "DCT"]).map((option) => <option key={option} value={option}>{option}</option>)}{form.transmission && !(form.vehicleType === "bicycle" ? ["Standard", "Single-speed", "Geared"] : ["Manual", "Automatic", "AMT", "CVT", "DCT"]).includes(form.transmission) && <option value={form.transmission}>{form.transmission}</option>}</select></label><Field label={form.vehicleType === "bicycle" ? "Wheel / frame type" : form.vehicleType === "bike" ? "Engine CC" : "Seating capacity"} type={form.vehicleType === "bicycle" ? "text" : "number"} value={form.vehicleType === "bicycle" ? form.transmission : form.vehicleType === "bike" ? form.engineCc : form.seatingCapacity} onChange={(v) => setField(form.vehicleType === "bicycle" ? "transmission" : form.vehicleType === "bike" ? "engineCc" : "seatingCapacity", v)} placeholder={form.vehicleType === "bicycle" ? "Standard / MTB / Electric" : form.vehicleType === "bike" ? "350" : "5"} />{form.vehicleType === "car" && <Field label="Engine CC" type="number" value={form.engineCc} onChange={(v) => setField("engineCc", v)} placeholder="1197" />}</div></section>
               <section><h3 className="font-semibold">Availability</h3><div className="mt-3 flex items-center justify-between rounded-xl border border-border/70 p-3"><div><p className="text-sm font-medium">Total vehicles available</p><p className="text-xs text-muted-foreground">Number of units available for this rental model.</p></div><div className="flex items-center gap-2"><button type="button" className="grid size-10 place-items-center rounded-lg border border-border text-lg" onClick={() => setField("totalAvailable", String(Math.max(1, Number(form.totalAvailable || 1) - 1)))} aria-label="Decrease quantity">−</button><input aria-label="Total vehicles available" type="number" min="1" max="9999" value={form.totalAvailable} onChange={(e) => setField("totalAvailable", e.target.value)} className="h-10 w-20 rounded-lg border border-border bg-background px-3 text-center text-sm" /><button type="button" className="grid size-10 place-items-center rounded-lg border border-border text-lg" onClick={() => setField("totalAvailable", String(Math.min(9999, Number(form.totalAvailable || 1) + 1)))} aria-label="Increase quantity">+</button></div></div></section><section><h3 className="font-semibold">Rental pricing</h3><p className="mt-1 text-xs text-muted-foreground">Set separate rates for weekdays (Mon–Thu) and weekends (Fri–Sun).</p><div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Field label="Hourly price" type="number" value={form.pricePerHour} onChange={(v) => setField("pricePerHour", v)} placeholder="Optional" /><Field label="Mon–Thu price *" type="number" value={form.pricePerWeekday} onChange={(v) => setField("pricePerWeekday", v)} placeholder="500" /><Field label="Fri–Sun price *" type="number" value={form.pricePerWeekend} onChange={(v) => setField("pricePerWeekend", v)} placeholder="600" /><Field label="Weekly price" type="number" value={form.pricePerWeek} onChange={(v) => setField("pricePerWeek", v)} placeholder="Optional" /><Field label="Security deposit" type="number" value={form.securityDeposit} onChange={(v) => setField("securityDeposit", v)} placeholder="2000" /></div></section>
