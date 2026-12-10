@@ -185,7 +185,7 @@ function toForm(vehicle: RentalVehicle): RentalForm {
 
 type RentalListingOption = { id: number; title: string; url?: string };
 
-export function RentalVehiclesManager({ email, identityToken, isAdministrator = false, listings = [] }: { email?: string; identityToken?: string; isAdministrator?: boolean; listings?: RentalListingOption[] }) {
+export function RentalVehiclesManager({ email, identityToken, isAdministrator = false, listings = [], listingsLoading = false }: { email?: string; identityToken?: string; isAdministrator?: boolean; listings?: RentalListingOption[]; listingsLoading?: boolean }) {
   const identity = { email, identityToken };
   const availableListings = listings.filter((item) => Number.isSafeInteger(item.id) && item.id > 0 && item.title.trim());
   const [vehicles, setVehicles] = useState<RentalVehicle[]>([]);
@@ -495,8 +495,8 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
         <div><div className="flex items-center gap-3"><div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><CarFront className="size-6" /></div><div><h2 className="font-display text-2xl font-semibold">Rental Vehicles</h2><p className="text-sm text-muted-foreground">Manage bikes and cars available for online rental.</p></div></div></div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}><RefreshCw className={`mr-2 size-4 ${loading ? "animate-spin" : ""}`} />Refresh</Button>
-          <Button size="sm" disabled={availableListings.length === 0} onClick={() => startNew("bicycle")}><Plus className="mr-2 size-4" />Add bicycle</Button>
-          <Button size="sm" variant="outline" disabled={availableListings.length === 0} onClick={() => startNew("car")}><Plus className="mr-2 size-4" />Add car</Button>
+          <Button size="sm" disabled={listingsLoading || availableListings.length === 0} onClick={() => startNew("bicycle")}><Plus className="mr-2 size-4" />Add bicycle</Button>
+          <Button size="sm" variant="outline" disabled={listingsLoading || availableListings.length === 0} onClick={() => startNew("car")}><Plus className="mr-2 size-4" />Add car</Button>
         </div>
       </div>
 
@@ -606,8 +606,8 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
-          <p className="text-xs text-muted-foreground">Need something else? Use <button type="button" className="font-medium text-primary hover:underline" onClick={() => startNew("bike")}>manual entry</button> to enter any bike or car.</p>
-          <Button size="sm" disabled={selectedPresets.length === 0 || saving} onClick={addSelectedPresets}>
+          <p className="text-xs text-muted-foreground">Need something else? Use <button type="button" disabled={listingsLoading || availableListings.length === 0} className="font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50" onClick={() => startNew("bike")}>manual entry</button> to enter any bike or car.</p>
+          <Button size="sm" disabled={selectedPresets.length === 0 || saving || listingsLoading || availableListings.length === 0} onClick={addSelectedPresets}>
             <Plus className="mr-2 size-4" />Add selected
           </Button>
         </div>
@@ -676,7 +676,9 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
                     {availableListings.map((listing) => <option key={listing.id} value={String(listing.id)}>{listing.title}</option>)}
                   </select>
                 </label>
-                {availableListings.length === 0 ? (
+                {listingsLoading ? (
+                  <p className="mt-2 text-[11px] text-muted-foreground">Loading your owned listings…</p>
+                ) : availableListings.length === 0 ? (
                   <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700">No listings are available on your account. Add or claim a listing first, then return here to attach rental vehicles.</p>
                 ) : <p className="mt-2 text-[11px] text-muted-foreground">{availableListings.length} listing{availableListings.length === 1 ? "" : "s"} available on your account.</p>}
               </section>
@@ -753,7 +755,7 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
                 <p className="mt-2 text-xs text-muted-foreground">Images are stored in the WordPress Media Library and saved with the rental vehicle as their media URLs.</p>
               </section>
               <section><h3 className="font-semibold">Description</h3><textarea value={form.description} onChange={(e) => setField("description", e.target.value)} rows={5} placeholder="Describe the vehicle, included items and rental conditions." className="mt-3 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" /></section>
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4"><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <CheckCircle2 className="mr-2 size-4" />}{editing ? "Save changes" : "Submit vehicle"}</Button></div>
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4"><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button><Button type="submit" disabled={saving || !form.listingId || availableListings.length === 0 || !availableListings.some((listing) => listing.id === Number(form.listingId))}>{saving ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <CheckCircle2 className="mr-2 size-4" />}{editing ? "Save changes" : "Submit vehicle"}</Button></div>
             </form>
           </div>
         </div>
