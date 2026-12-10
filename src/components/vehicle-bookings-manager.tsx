@@ -20,7 +20,7 @@ function vehicleName(request: RentalRequest) {
     : `Vehicle #${request.vehicle_id}`;
 }
 
-export function VehicleBookingsManager({ email, identityToken }: { email: string; identityToken?: string }) {
+export function VehicleBookingsManager({ email, identityToken, onRequestUpdated }: { email: string; identityToken?: string; onRequestUpdated?: (request: RentalRequest) => void }) {
   const [items, setItems] = useState<RentalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -53,6 +53,7 @@ export function VehicleBookingsManager({ email, identityToken }: { email: string
       const updated = await updateRentalRequest({ data: { ...identity, requestId: item.id, ...patch } });
       setItems((current) => current.map((row) => row.id === item.id ? updated : row));
       setComments((current) => ({ ...current, [item.id]: updated.owner_comment ?? "" }));
+      onRequestUpdated?.(updated);
       toast.success(patch.ownerComment !== undefined ? "Message sent to the customer." : patch.status === "approved" ? "Vehicle request approved." : patch.status === "declined" ? "Vehicle request declined." : "Vehicle request updated.");
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : "Could not update this vehicle request.");
