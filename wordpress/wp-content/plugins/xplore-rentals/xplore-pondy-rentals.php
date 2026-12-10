@@ -279,6 +279,7 @@ function xp_rentals_vehicle_payload($row, $private = false) {
         $owner = get_userdata((int) $row->owner_user_id);
         $payload['owner_name'] = $owner ? (string) $owner->display_name : 'Unknown owner';
         $payload['listing_id'] = $row->listing_id ? (int) $row->listing_id : null;
+        $payload['listing_title'] = $row->listing_id ? (string) get_the_title((int) $row->listing_id) : '';
         $payload['created_at'] = (string) $row->created_at;
         $payload['updated_at'] = (string) $row->updated_at;
     } else {
@@ -295,7 +296,7 @@ function xp_rentals_vehicle_payload($row, $private = false) {
 
 function xp_rentals_validate_vehicle($data, $partial = false) {
     $errors = [];
-    $required = ['vehicle_type', 'brand', 'model', 'price_per_day'];
+    $required = ['vehicle_type', 'brand', 'model', 'price_per_day', 'listing_id'];
     if (!$partial) {
         foreach ($required as $field) {
             if (!isset($data[$field]) || $data[$field] === '') {
@@ -876,6 +877,24 @@ function xp_rentals_partner_list_vehicles(WP_REST_Request $request) {
     ]);
 }
 
+/**
+ * Rental vehicles must be attached to an existing listing owned by the
+ * authenticated partner. This mirrors Xplore Owner Listings ownership:
+ * listing post_author must match the current WordPress user; admins can manage
+ * any listing.
+ */
+function xp_rentals_validate_owner_listing($listing_id, $user) {
+    $listing_id = absint($listing_id);
+    $listing = $listing_id ? get_post($listing_id) : null;
+    if (!$listing || $listing->post_type !== 'listing' || in_array($listing->post_status, ['trash', 'auto-draft'], true)) {
+        return new WP_Error('xp_rentals_listing_invalid', 'Choose a valid Xplore Pondy listing.', ['status' => 400]);
+    }
+    if (!user_can($user, 'manage_options') && (int) $listing->post_author !== (int) $user->ID) {
+        return new WP_Error('xp_rentals_listing_not_owned', 'You can only attach rental vehicles to listings you own.', ['status' => 403]);
+    }
+    return $listing;
+}
+
 function xp_rentals_partner_create_vehicle(WP_REST_Request $request) {
     global $wpdb;
     $user = xp_rentals_current_user($request);
@@ -886,6 +905,8 @@ function xp_rentals_partner_create_vehicle(WP_REST_Request $request) {
     if ($errors) return new WP_Error('xp_rentals_invalid_vehicle', implode(' ', $errors), ['status' => 400]);
 
     $clean = xp_rentals_normalize_vehicle_input($data);
+    $listing = xp_rentals_validate_owner_listing($clean['listing_id'] ?? 0, $user);
+    if (is_wp_error($listing)) return $listing;
     // Owners can submit vehicles for review but cannot publish them directly.
     $clean['status'] = 'draft';
     $now = current_time('mysql');
@@ -928,6 +949,10 @@ function xp_rentals_partner_update_vehicle(WP_REST_Request $request) {
     if ($errors) return new WP_Error('xp_rentals_invalid_vehicle', implode(' ', $errors), ['status' => 400]);
 
     $clean = xp_rentals_normalize_vehicle_input($data);
+    if (array_key_exists('listing_id', $clean)) {
+        $listing = xp_rentals_validate_owner_listing($clean['listing_id'], $user);
+        if (is_wp_error($listing)) return $listing;
+    }
     if (!user_can($user, 'manage_options')) {
         // Brand + model define the public vehicle-model grouping. Owners may
         // not change those values after submission; administrators can.
