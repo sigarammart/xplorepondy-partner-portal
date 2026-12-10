@@ -1052,10 +1052,6 @@ function ListingOwnerDashboardPage() {
       ) : (
         <div className="xp-partner-app-layout">
           <aside className="xp-partner-sidebar">
-            <div className="xp-partner-sidebar-brand">
-              <Link to="/dashboard" search={{}} aria-label="Xplore Pondy Partner dashboard" className="xp-partner-sidebar-logo"><Logo /></Link>
-              <span>PARTNER</span>
-            </div>
             <div className="xp-partner-sidebar-label">WORKSPACE</div>
             <nav aria-label="Partner portal navigation" className="xp-partner-sidebar-nav">
               {dashboardNav.filter((item) => !item.child && item.key !== "events" && item.key !== "experiences" && item.key !== "bookings").map((item) => (
