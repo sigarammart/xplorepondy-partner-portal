@@ -21,6 +21,8 @@ import { OwnerStatusManager } from "@/components/owner-status-manager";
 import { ListingModeratorsManager } from "@/components/listing-moderators-manager";
 import { ListingClaimsManager } from "@/components/listing-claims-manager";
 import { RentalVehiclesManager } from "@/components/rental-vehicles-manager";
+import { VehicleBookingsManager } from "@/components/vehicle-bookings-manager";
+import { fetchRentalRequests, type RentalRequest } from "@/lib/rentals";
 import { authEnabled, signOut } from "@/lib/auth/client";
 
 export const Route = createFileRoute("/dashboard")({
@@ -28,8 +30,8 @@ export const Route = createFileRoute("/dashboard")({
     view: ["bookings", "listings", "events", "experiences", "notifications", "admin-listings", "admin-claims", "statistics", "status", "ads", "moderators", "rentals"].includes(String(search.view))
       ? search.view as "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "statistics" | "status" | "ads" | "moderators" | "rentals"
       : undefined,
-    bookingType: ["table", "events", "experiences"].includes(String(search.bookingType))
-      ? search.bookingType as "table" | "events" | "experiences"
+    bookingType: ["table", "events", "experiences", "vehicles"].includes(String(search.bookingType))
+      ? search.bookingType as "table" | "events" | "experiences" | "vehicles"
       : undefined,
     bookingId: Number.isInteger(Number(search.bookingId)) && Number(search.bookingId) > 0 ? Number(search.bookingId) : undefined,
     listingId: Number.isInteger(Number(search.listingId)) && Number(search.listingId) > 0 ? Number(search.listingId) : undefined,
@@ -534,7 +536,8 @@ function ListingOwnerDashboardPage() {
   const [experiences, setExperiences] = useState<ExperienceAccountItem[]>([]);
   const [eventBookings, setEventBookings] = useState<EventOwnerBookingItem[]>([]);
   const [experienceBookings, setExperienceBookings] = useState<ExperienceBookingRequest[]>([]);
-  const [bookingType, setBookingType] = useState<"table" | "events" | "experiences">(searchBookingType ?? "table");
+  const [vehicleBookingRequests, setVehicleBookingRequests] = useState<RentalRequest[]>([]);
+  const [bookingType, setBookingType] = useState<"table" | "events" | "experiences" | "vehicles">(searchBookingType ?? "table");
   const [eventBookingError, setEventBookingError] = useState("");
   const [experienceBookingError, setExperienceBookingError] = useState("");
   const [eventsLoading, setEventsLoading] = useState(false);
@@ -610,6 +613,9 @@ function ListingOwnerDashboardPage() {
       .then((result) => { if (!cancelled) setExperienceBookings(result); })
       .catch((reason) => { if (!cancelled) { setExperienceBookings([]); setExperienceBookingError(reason instanceof Error ? reason.message : "Could not load experience bookings."); } })
       .finally(() => { if (!cancelled) setExperienceBookingsLoading(false); });
+    void fetchRentalRequests({ data: { email, identityToken: identityToken ?? undefined } })
+      .then((result) => { if (!cancelled) setVehicleBookingRequests(result.items ?? []); })
+      .catch(() => { if (!cancelled) setVehicleBookingRequests([]); });
     return () => { cancelled = true; };
   }, [loggedIn, email, identityToken, refreshKey]);
 
@@ -921,12 +927,13 @@ function ListingOwnerDashboardPage() {
 
 
   const activeView = view === "menu" ? "overview" : view;
-  const totalBookings = (dashboard?.reservations.length ?? 0) + eventBookings.length + experienceBookings.length;
+  const totalBookings = (dashboard?.reservations.length ?? 0) + eventBookings.length + experienceBookings.length + vehicleBookingRequests.length;
   const totalNotifications = ownerNotifications.length + ownerEventNotifications.length + ownerClaimNotifications.length + adminClaimNotifications.length;
   const pendingBookings =
     (dashboard?.reservations.filter((item) => ["pending", "pending_review"].includes(item.status)).length ?? 0) +
     eventBookings.filter((item) => ["pending", "pending_payment"].includes(item.status ?? "")).length +
-    experienceBookings.filter((item) => ["pending_review", "pending"].includes(item.status)).length;
+    experienceBookings.filter((item) => ["pending_review", "pending"].includes(item.status)).length +
+    vehicleBookingRequests.filter((item) => item.status === "pending").length;
   const unreadNotifications = ownerNotifications.filter((item) => !item.read_at).length + ownerEventNotifications.filter((item) => !item.read_at).length + ownerClaimNotifications.filter((item) => !item.read_at).length + adminClaimNotifications.filter((item) => !item.read_at).length;
 
   const dashboardNav = [
@@ -944,6 +951,7 @@ function ListingOwnerDashboardPage() {
     { key: "table-reservations", label: "Table Reservations", icon: CalendarDays, count: dashboard?.reservations.length ?? 0, pendingCount: dashboard?.reservations.filter((reservation) => reservation.status === "pending").length ?? 0, view: "bookings" as const, bookingType: "table" as const, child: true },
     { key: "event-bookings", label: "Event Bookings", icon: CalendarDays, count: eventBookings.length, view: "bookings" as const, bookingType: "events" as const, child: true },
     { key: "experience-bookings", label: "Experience Bookings", icon: Ticket, count: experienceBookings.length, view: "bookings" as const, bookingType: "experiences" as const, child: true },
+    { key: "vehicle-bookings", label: "Vehicle Bookings", icon: CarFront, count: vehicleBookingRequests.length, pendingCount: vehicleBookingRequests.filter((item) => item.status === "pending").length, view: "bookings" as const, bookingType: "vehicles" as const, child: true },
     { key: "notifications", label: "Notifications", icon: Bell, count: unreadNotifications, view: "notifications" as const, bookingType: undefined, child: false },
   ];
 
@@ -986,7 +994,7 @@ function ListingOwnerDashboardPage() {
               >
                 <item.icon className="size-4 shrink-0" />
                 <span className="flex-1">{item.label}</span>
-                {item.count !== undefined && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{item.count}</span>}{item.key === "table-reservations" && (item.pendingCount ?? 0) > 0 && <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-500">{item.pendingCount} pending</span>}
+                {item.count !== undefined && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{item.count}</span>}{(item.key === "table-reservations" || item.key === "vehicle-bookings") && (item.pendingCount ?? 0) > 0 && <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-500">{item.pendingCount} pending</span>}
               </Link>
             ))}
             <Link to="/qr-scan" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted">
@@ -1057,6 +1065,7 @@ function ListingOwnerDashboardPage() {
                       { key: "table-reservations", label: "Table Reservations", icon: Armchair, count: dashboard?.reservations.length ?? 0, pendingCount: dashboard?.reservations.filter((reservation) => reservation.status === "pending").length ?? 0, bookingType: "table" as const },
                       { key: "event-bookings", label: "Event Bookings", icon: CalendarCheck, count: eventBookings.length, bookingType: "events" as const },
                       { key: "experience-bookings", label: "Experience Bookings", icon: Ticket, count: experienceBookings.length, bookingType: "experiences" as const },
+                      { key: "vehicle-bookings", label: "Vehicle Bookings", icon: CarFront, count: vehicleBookingRequests.length, pendingCount: vehicleBookingRequests.filter((item) => item.status === "pending").length, bookingType: "vehicles" as const },
                     ]
                   : group.key === "events"
                     ? [{ key: "event-management", label: "Manage events", icon: CalendarDays, count: group.count, bookingType: undefined }]
@@ -1086,7 +1095,7 @@ function ListingOwnerDashboardPage() {
                           >
                             <child.icon className="size-5 shrink-0" strokeWidth={1.8} />
                             <span>{child.label}</span>
-                            {child.key === "table-reservations" && child.pendingCount > 0
+                            {(child.key === "table-reservations" || child.key === "vehicle-bookings") && (child.pendingCount ?? 0) > 0
                               ? <span className="xp-partner-nav-pending">{child.pendingCount} Pending ({child.count})</span>
                               : <span className="xp-partner-nav-count">{child.count}</span>}
                           </Link>
@@ -1426,13 +1435,14 @@ function ListingOwnerDashboardPage() {
             {view === "bookings" && (
               <section className="mt-5">
                 <div className="hidden md:block"><OwnerTicketScanner email={email} identityToken={identityToken ?? undefined} cameraRequest={cameraRequest} onCameraRequestHandled={() => setCameraRequest(false)} onTableCheckedIn={(id, checkedAt) => setDashboard((current) => current ? { ...current, reservations: current.reservations.map((reservation) => reservation.id === id ? { ...reservation, checkedIn: true, checkedInAt: checkedAt } : reservation) } : current)} /></div>
-                {!searchBookingType && <div className="mt-2 grid grid-cols-3 gap-1.5 sm:mt-3 sm:gap-2">
+                {!searchBookingType && <div className="mt-2 grid grid-cols-2 gap-1.5 sm:mt-3 sm:grid-cols-4 sm:gap-2">
                   {[
                     { key: "table", label: "Table reservations", count: dashboard?.reservations.length ?? 0 },
                     { key: "events", label: "Event bookings", count: eventBookings.length },
                     { key: "experiences", label: "Experience bookings", count: experienceBookings.length },
+                    { key: "vehicles", label: "Vehicle bookings", count: vehicleBookingRequests.length },
                   ].map((item) => (
-                    <button key={item.key} type="button" onClick={() => setBookingType(item.key as "table" | "events" | "experiences")} className={`rounded-md border px-2 py-2 text-left transition sm:rounded-xl sm:p-3 ${bookingType === item.key ? "border-primary bg-primary/10" : "border-border/70 bg-background hover:bg-muted"}`}>
+                    <button key={item.key} type="button" onClick={() => setBookingType(item.key as "table" | "events" | "experiences" | "vehicles")} className={`rounded-md border px-2 py-2 text-left transition sm:rounded-xl sm:p-3 ${bookingType === item.key ? "border-primary bg-primary/10" : "border-border/70 bg-background hover:bg-muted"}`}>
                       <span className="block text-xs text-muted-foreground">{item.label}</span>
                       <span className="mt-1 block text-xl font-semibold">{item.count}</span>
                     </button>
@@ -1459,6 +1469,9 @@ function ListingOwnerDashboardPage() {
                   <div className="mt-3 space-y-2">
                     {experienceBookingsLoading ? <p className="text-sm text-muted-foreground">Loading experience bookings…</p> : experienceBookingError ? <p className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{experienceBookingError}</p> : experienceBookings.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No customer requests found for your experiences.</p> : experienceBookings.map((booking) => <ExperienceOwnerBookingCard key={booking.id} booking={booking} email={email} identityToken={identityToken ?? undefined} targetBookingId={searchBookingType === "experiences" ? searchBookingId : undefined} onUpdated={(id, status) => setExperienceBookings((current) => current.map((item) => item.id === id ? { ...item, status } : item))} />)}
                    </div>
+                )}
+                {bookingType === "vehicles" && (
+                  <VehicleBookingsManager email={email} identityToken={identityToken ?? undefined} />
                 )}
               </section>
             )}
