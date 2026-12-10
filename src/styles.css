@@ -2077,3 +2077,14 @@ html.dark .xp-home-page .text-primary,
   transition: border-color .16s ease, background .16s ease;
 }
 .xp-partner-sidebar-signout:hover { border-color: #19b9e8; background: rgb(10 68 96 / .55); }
+
+
+/* Rich-text description editor in the partner listing submission form. */
+.listing-description-editor:empty::before { content: attr(data-placeholder); color: var(--xp-muted-fg); pointer-events: none; }
+.listing-description-editor p { margin: 0.45rem 0; }
+.listing-description-editor h3 { margin: 0.8rem 0 0.35rem; font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
+.listing-description-editor ul, .listing-description-editor ol { margin: 0.5rem 0; padding-left: 1.5rem; }
+.listing-description-editor ul { list-style: disc; }
+.listing-description-editor ol { list-style: decimal; }
+.listing-description-editor blockquote { margin: 0.6rem 0; border-left: 3px solid var(--xp-primary); padding-left: 0.8rem; color: var(--xp-muted-fg); }
+.listing-description-editor a { color: var(--xp-primary); text-decoration: underline; }
