@@ -205,3 +205,52 @@ export const uploadRentalMedia = createServerFn({ method: "POST" })
     data,
     { filename: data.filename, mime_type: data.mimeType, base64: data.base64 },
   ));
+
+export type RentalRequest = {
+  id: number;
+  request_code: string;
+  vehicle_id: number;
+  vehicle: RentalVehicle | null;
+  customer_user_id: number | null;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string;
+  pickup_datetime: string;
+  return_datetime: string;
+  customer_message: string;
+  owner_comment: string;
+  status: "pending" | "approved" | "declined" | "completed";
+  created_at: string;
+  updated_at: string;
+};
+
+const rentalRequestUpdateSchema = identitySchema.extend({
+  requestId: z.number().int().positive(),
+  status: z.enum(["pending", "approved", "declined", "completed"]).optional(),
+  ownerComment: z.string().max(4000).optional(),
+});
+
+export const fetchRentalRequests = createServerFn({ method: "GET" })
+  .validator(identitySchema.extend({
+    status: z.enum(["pending", "approved", "declined", "completed"]).optional(),
+    vehicleId: z.number().int().positive().optional(),
+  }))
+  .handler(async ({ data }) => {
+    const query = new URLSearchParams();
+    if (data.status) query.set("status", data.status);
+    if (data.vehicleId) query.set("vehicle_id", String(data.vehicleId));
+    const suffix = query.size ? "?" + query.toString() : "";
+    return rentalRequest("/wp-json/xplore-rentals/v1/partner/requests" + suffix, "GET", data) as Promise<{ items: RentalRequest[]; total: number }>;
+  });
+
+export const updateRentalRequest = createServerFn({ method: "POST" })
+  .inputValidator((input: z.infer<typeof rentalRequestUpdateSchema>) => rentalRequestUpdateSchema.parse(input))
+  .handler(async ({ data }) => rentalRequest(
+    "/wp-json/xplore-rentals/v1/partner/requests/" + data.requestId,
+    "PATCH",
+    data,
+    {
+      ...(data.status ? { status: data.status } : {}),
+      ...(data.ownerComment !== undefined ? { owner_comment: data.ownerComment } : {}),
+    },
+  ) as Promise<RentalRequest>);
