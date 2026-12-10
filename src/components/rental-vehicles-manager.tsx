@@ -191,11 +191,6 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
   const [listingDropdownOpen, setListingDropdownOpen] = useState(false);
   const [listingSearch, setListingSearch] = useState("");
   const listingDropdownRef = useRef<HTMLDivElement | null>(null);
-  const selectedListing = availableListings.find((listing) => String(listing.id) === form.listingId);
-  const filteredListingOptions = availableListings.filter((listing) =>
-    listing.title.toLocaleLowerCase().includes(listingSearch.trim().toLocaleLowerCase()) ||
-    String(listing.id).includes(listingSearch.trim())
-  );
   const [vehicles, setVehicles] = useState<RentalVehicle[]>([]);
   const [requests, setRequests] = useState<RentalRequest[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(true);
@@ -212,6 +207,11 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<RentalVehicle | null>(null);
   const [form, setForm] = useState<RentalForm>(emptyForm);
+  const selectedListing = availableListings.find((listing) => String(listing.id) === form.listingId);
+  const filteredListingOptions = availableListings.filter((listing) =>
+    listing.title.toLocaleLowerCase().includes(listingSearch.trim().toLocaleLowerCase()) ||
+    String(listing.id).includes(listingSearch.trim())
+  );
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [selectedPresets, setSelectedPresets] = useState<string[]>([]);
   const [presetQueue, setPresetQueue] = useState<string[]>([]);
