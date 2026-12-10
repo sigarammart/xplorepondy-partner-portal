@@ -83,7 +83,6 @@ export type RentalVehicle = {
   gallery: string[];
   status: "draft" | "active" | "inactive";
   owner_user_id?: number;
-  listing_id?: number | null;
   created_at?: string;
   updated_at?: string;
   owner_name?: string;
