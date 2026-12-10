@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Xplore Pondy Rentals
  * Description: Standalone bike and car rental inventory, availability and booking API for Xplore Pondy.
- * Version: 0.1.5
+ * Version: 0.1.7
  * Author: Xplore Pondy
  * Text Domain: xplore-pondy-rentals
  */
@@ -790,21 +790,65 @@ function xp_rentals_partner_update_request(WP_REST_Request $request) {
     }
     $data = $request->get_json_params();
     $updates = ['updated_at' => current_time('mysql')];
+    $old_status = (string) $row->request_status;
+    $new_status = $old_status;
+    $comment_changed = false;
     if (isset($data['status'])) {
         $status = sanitize_key((string) $data['status']);
         if (!in_array($status, ['pending', 'approved', 'declined', 'completed'], true)) {
             return new WP_Error('xp_rentals_invalid_request_status', 'Invalid rental request status.', ['status' => 400]);
         }
         $updates['request_status'] = $status;
+        $new_status = $status;
     }
     if (array_key_exists('owner_comment', $data)) {
         $comment = sanitize_textarea_field((string) $data['owner_comment']);
         if (strlen($comment) > 4000) return new WP_Error('xp_rentals_comment_too_long', 'Comment must be 4000 characters or fewer.', ['status' => 400]);
+        $comment_changed = $comment !== (string) $row->owner_comment;
         $updates['owner_comment'] = $comment;
     }
     $updated = $wpdb->update($table, $updates, ['id' => $id]);
     if ($updated === false) return new WP_Error('xp_rentals_request_update_failed', 'Could not update this rental request.', ['status' => 500]);
     $fresh = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d", $id));
+
+    $owner = get_userdata((int) $fresh->owner_user_id);
+    $vehicle = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . xp_rentals_table('vehicles') . ' WHERE id = %d', (int) $fresh->vehicle_id));
+    $vehicle_label = $vehicle ? trim($vehicle->brand . ' ' . $vehicle->model . ' ' . $vehicle->variant) : 'your requested vehicle';
+    if (is_email($fresh->customer_email) && $comment_changed && trim((string) $fresh->owner_comment) !== '') {
+        $subject = 'Message from your Xplore Pondy rental provider · ' . $fresh->request_code;
+        $body = implode("\n", [
+            'Your rental provider has sent you a message about your enquiry.',
+            '',
+            'Vehicle: ' . $vehicle_label,
+            'Request: ' . $fresh->request_code,
+            '',
+            (string) $fresh->owner_comment,
+            '',
+            'You can reply directly to this email or contact the provider using the details they shared with you.',
+            'This enquiry is not a confirmed booking.',
+        ]);
+        $headers = $owner && is_email($owner->user_email) ? ['Reply-To: ' . $owner->display_name . ' <' . $owner->user_email . '>'] : [];
+        wp_mail($fresh->customer_email, $subject, $body, $headers);
+    }
+    if (is_email($fresh->customer_email) && $new_status !== $old_status && in_array($new_status, ['approved', 'declined'], true)) {
+        $subject = $new_status === 'approved' ? 'Your rental request was approved · ' . $fresh->request_code : 'Update on your rental request · ' . $fresh->request_code;
+        $body = implode("\n", [
+            $new_status === 'approved' ? 'Good news — the provider has approved your rental enquiry.' : 'The provider is unable to accept your rental enquiry.',
+            '',
+            'Vehicle: ' . $vehicle_label,
+            'Request: ' . $fresh->request_code,
+            'Pickup: ' . $fresh->pickup_datetime,
+            'Return: ' . $fresh->return_datetime,
+            '',
+            $new_status === 'approved'
+                ? 'The provider will contact you to agree the final details. This status is not a confirmed booking and no payment has been collected.'
+                : 'You may contact the provider directly or submit another rental enquiry.',
+            $fresh->owner_comment ? "\nProvider message: " . $fresh->owner_comment : '',
+        ]);
+        $headers = $owner && is_email($owner->user_email) ? ['Reply-To: ' . $owner->display_name . ' <' . $owner->user_email . '>'] : [];
+        wp_mail($fresh->customer_email, $subject, $body, $headers);
+    }
+
     return rest_ensure_response(xp_rentals_request_payload($fresh));
 }
 
