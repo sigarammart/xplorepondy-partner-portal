@@ -13,6 +13,7 @@ const identitySchema = z.object({
 
 const vehicleSchema = identitySchema.extend({
   vehicleId: z.number().int().positive().optional(),
+  listingId: z.number().int().positive().optional(),
   status: z.enum(["draft", "active", "inactive"]).optional(),
   vehicleType: z.enum(["bicycle", "bike", "car"]),
   bikeSubtype: z.enum(["scooter", "e-scooter", "bike", "e-bike"]).optional(),
@@ -48,6 +49,8 @@ const vehicleSchema = identitySchema.extend({
 
 export type RentalVehicle = {
   id: number;
+  listing_id?: number | null;
+  listing_title?: string;
   vehicle_type: "bicycle" | "bike" | "car";
   bike_subtype: "scooter" | "e-scooter" | "bike" | "e-bike" | "";
   brand: string;
@@ -124,6 +127,7 @@ async function rentalRequest(path: string, method: "GET" | "POST" | "PATCH" | "D
 
 function vehicleBody(data: z.infer<typeof vehicleSchema>) {
   return {
+    ...(data.listingId ? { listing_id: data.listingId } : {}),
     vehicle_type: data.vehicleType,
     bike_subtype: data.vehicleType === "bike" ? (data.bikeSubtype ?? "bike") : "",
     brand: data.brand,
@@ -162,8 +166,12 @@ export const fetchRentalVehicles = createServerFn({ method: "GET" })
   .validator(identitySchema)
   .handler(async ({ data }) => rentalRequest("/wp-json/xplore-rentals/v1/partner/vehicles?per_page=100", "GET", data));
 
+const createRentalVehicleSchema = vehicleSchema.extend({
+  listingId: z.number().int().positive(),
+});
+
 export const createRentalVehicle = createServerFn({ method: "POST" })
-  .inputValidator((input: z.infer<typeof vehicleSchema>) => vehicleSchema.parse(input))
+  .inputValidator((input: z.infer<typeof createRentalVehicleSchema>) => createRentalVehicleSchema.parse(input))
   .handler(async ({ data }) => rentalRequest("/wp-json/xplore-rentals/v1/partner/vehicles", "POST", data, vehicleBody(data)));
 
 export const updateRentalVehicle = createServerFn({ method: "POST" })
