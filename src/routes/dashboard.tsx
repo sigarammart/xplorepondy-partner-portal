@@ -1254,6 +1254,13 @@ function ListingOwnerDashboardPage() {
                 email={email}
                 identityToken={identityToken ?? undefined}
                 isAdministrator={isAdministrator}
+                listings={visibleOwnerListings
+                  .map((item) => ({
+                    id: Number(item.id ?? item.wpId),
+                    title: String(item.title ?? ""),
+                    url: item.url,
+                  }))
+                  .filter((item) => Number.isSafeInteger(item.id) && item.id > 0 && item.title.trim())}
               />
             )}
 
