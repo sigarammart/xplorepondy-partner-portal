@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { CarFront, CheckCircle2, CircleAlert, Edit3, Bike, LoaderCircle, Plus, RefreshCw, Trash2, X, Check } from "lucide-react";
+import { CarFront, CheckCircle2, CircleAlert, Edit3, Bike, LoaderCircle, Plus, RefreshCw, Trash2, X, Check, MessageCircle, Phone, Clock3, CalendarDays, UserRound, Send, ClipboardCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { createRentalVehicle, deleteRentalVehicle, fetchRentalMedia, fetchRentalVehicles, uploadRentalMedia, updateRentalVehicle, type RentalMediaItem, type RentalVehicle } from "@/lib/rentals";
+import { createRentalVehicle, deleteRentalVehicle, fetchRentalMedia, fetchRentalVehicles, fetchRentalRequests, updateRentalRequest, uploadRentalMedia, updateRentalVehicle, type RentalMediaItem, type RentalVehicle, type RentalRequest } from "@/lib/rentals";
 
 type RentalForm = {
   vehicleType: "bicycle" | "bike" | "car";
@@ -183,6 +183,12 @@ function toForm(vehicle: RentalVehicle): RentalForm {
 export function RentalVehiclesManager({ email, identityToken, isAdministrator = false }: { email?: string; identityToken?: string; isAdministrator?: boolean }) {
   const identity = { email, identityToken };
   const [vehicles, setVehicles] = useState<RentalVehicle[]>([]);
+  const [requests, setRequests] = useState<RentalRequest[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(true);
+  const [requestFilter, setRequestFilter] = useState<"all" | "pending" | "approved" | "declined" | "completed">("all");
+  const [requestBusyId, setRequestBusyId] = useState(0);
+  const [requestComments, setRequestComments] = useState<Record<number, string>>({});
+  const [expandedRequestId, setExpandedRequestId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -213,7 +219,39 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
     } finally { setLoading(false); }
   }
 
-  useEffect(() => { void load(); }, [email, identityToken]);
+  async function loadRequests() {
+    setRequestsLoading(true);
+    try {
+      const result = await fetchRentalRequests({ data: { ...identity } }) as { items?: RentalRequest[] };
+      setRequests(result.items ?? []);
+      setRequestComments(Object.fromEntries((result.items ?? []).map((item) => [item.id, item.owner_comment ?? ""])));
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : "Could not load rental requests.");
+    } finally { setRequestsLoading(false); }
+  }
+
+  async function updateRequest(request: RentalRequest, patch: { status?: RentalRequest["status"]; ownerComment?: string }) {
+    setRequestBusyId(request.id);
+    try {
+      const updated = await updateRentalRequest({ data: {
+        email, identityToken, requestId: request.id, ...patch,
+      } });
+      setRequests((current) => current.map((item) => item.id === request.id ? updated as RentalRequest : item));
+      if (patch.ownerComment !== undefined) {
+        setRequestComments((current) => ({ ...current, [request.id]: updated.owner_comment ?? patch.ownerComment ?? "" }));
+        toast.success("Comment saved.");
+      } else {
+        toast.success(patch.status === "approved" ? "Rental request approved. Contact the customer to confirm details." : patch.status === "declined" ? "Rental request declined." : "Rental request updated.");
+      }
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : "Could not update this rental request.");
+    } finally { setRequestBusyId(0); }
+  }
+
+  useEffect(() => {
+    void load();
+    void loadRequests();
+  }, [email, identityToken]);
 
   const filtered = useMemo(() => vehicles.filter((v) => typeFilter === "all" || v.vehicle_type === typeFilter), [vehicles, typeFilter]);
 
@@ -450,6 +488,66 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
           <Button size="sm" variant="outline" onClick={() => startNew("car")}><Plus className="mr-2 size-4" />Add car</Button>
         </div>
       </div>
+
+      <section className="mt-5 overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-primary/5 via-card to-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 p-4 sm:p-5">
+          <div className="flex items-center gap-3">
+            <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><ClipboardCheck className="size-5"/></div>
+            <div><h3 className="text-lg font-semibold">Rental Requests</h3><p className="text-sm text-muted-foreground">Customer enquiries for your rental vehicles.</p></div>
+          </div>
+          <Button type="button" size="sm" variant="outline" disabled={requestsLoading} onClick={() => void loadRequests()}><RefreshCw className={`mr-2 size-4 ${requestsLoading ? "animate-spin" : ""}`}/>Refresh requests</Button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 border-b border-border/70 p-3 sm:grid-cols-4">
+          {([
+            ["all","All requests"],["pending","New"],["approved","Approved"],["declined","Declined"],
+          ] as const).map(([value,label]) => {
+            const count = value === "all" ? requests.length : requests.filter((item) => item.status === value).length;
+            return <button key={value} type="button" onClick={() => setRequestFilter(value)} aria-pressed={requestFilter === value} className={`rounded-xl border px-3 py-2 text-left transition ${requestFilter === value ? "border-primary bg-primary/10 ring-1 ring-primary/20" : "border-border/70 bg-background hover:bg-muted"}`}>
+              <span className="block text-xs text-muted-foreground">{label}</span><span className="mt-0.5 block text-xl font-bold tabular-nums">{count}</span>
+            </button>;
+          })}
+        </div>
+        {requestsLoading ? <div className="space-y-2 p-4">{[0,1].map((n)=><div key={n} className="xp-skeleton h-28 rounded-xl"/>)}</div> :
+          requests.filter((item) => requestFilter === "all" || item.status === requestFilter).length === 0 ?
+            <div className="p-8 text-center"><MessageCircle className="mx-auto size-8 text-muted-foreground"/><p className="mt-2 font-medium">No rental requests {requestFilter === "pending" ? "waiting for your response" : "yet"}.</p><p className="mt-1 text-sm text-muted-foreground">New customer enquiries will appear here.</p></div> :
+            <div className="divide-y divide-border/70">
+              {requests.filter((item) => requestFilter === "all" || item.status === requestFilter).map((item) => {
+                const vehicleName = item.vehicle ? [item.vehicle.brand,item.vehicle.model,item.vehicle.variant].filter(Boolean).join(" ") : `Vehicle #${item.vehicle_id}`;
+                const busy = requestBusyId === item.id;
+                const phoneDigits = item.customer_phone.replace(/[^0-9+]/g,"");
+                const whatsappDigits = item.customer_phone.replace(/\D/g,"");
+                const chatText = encodeURIComponent(`Hello ${item.customer_name}, regarding your Xplore Pondy rental request ${item.request_code} for ${vehicleName}.`);
+                return <article key={item.id} className="p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs font-semibold text-primary">{item.request_code}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${item.status === "pending" ? "bg-amber-500/10 text-amber-600" : item.status === "approved" ? "bg-emerald-500/10 text-emerald-600" : item.status === "declined" ? "bg-rose-500/10 text-rose-600" : "bg-muted text-muted-foreground"}`}>{item.status}</span></div>
+                      <h4 className="mt-2 text-base font-semibold">{vehicleName}</h4>
+                      <p className="mt-1 text-xs text-muted-foreground">Received {new Date(item.created_at.replace(" ","T")+"Z").toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})}</p>
+                    </div>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setExpandedRequestId((current) => current === item.id ? null : item.id)}>{expandedRequestId === item.id ? "Hide details" : "View details"}</Button>
+                  </div>
+                  <div className="mt-3 grid gap-2 rounded-xl bg-muted/35 p-3 text-sm sm:grid-cols-2">
+                    <div className="flex items-center gap-2"><UserRound className="size-4 text-muted-foreground"/><span className="font-medium">{item.customer_name}</span></div>
+                    <div className="flex items-center gap-2"><Phone className="size-4 text-muted-foreground"/><a className="text-primary hover:underline" href={`tel:${phoneDigits}`}>{item.customer_phone}</a></div>
+                    <div className="flex items-center gap-2"><CalendarDays className="size-4 text-muted-foreground"/><span>Pickup: {new Date(item.pickup_datetime.replace(" ","T")).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})}</span></div>
+                    <div className="flex items-center gap-2"><Clock3 className="size-4 text-muted-foreground"/><span>Return: {new Date(item.return_datetime.replace(" ","T")).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})}</span></div>
+                  </div>
+                  {expandedRequestId === item.id && <div className="mt-3 space-y-3 rounded-xl border border-border/70 p-3">
+                    <div className="grid gap-2 text-sm sm:grid-cols-2"><p><span className="text-muted-foreground">Email:</span> <a className="text-primary hover:underline" href={`mailto:${item.customer_email}`}>{item.customer_email}</a></p><p><span className="text-muted-foreground">Vehicle:</span> {vehicleName}</p></div>
+                    <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Customer message</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.customer_message || "No additional message."}</p></div>
+                    <label className="block text-sm"><span className="font-medium">Private owner comment</span><textarea value={requestComments[item.id] ?? ""} onChange={(event) => setRequestComments((current) => ({...current,[item.id]:event.target.value}))} maxLength={4000} rows={3} placeholder="Add an internal note about this request…" className="mt-1.5 w-full rounded-xl border border-border bg-background p-3 text-sm outline-none focus:border-primary"/></label>
+                    <div className="flex flex-wrap justify-end"><Button type="button" size="sm" variant="outline" disabled={busy || (requestComments[item.id] ?? "") === (item.owner_comment ?? "")} onClick={() => void updateRequest(item,{ownerComment:requestComments[item.id] ?? ""})}><Send className="mr-2 size-4"/>Save comment</Button></div>
+                  </div>}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Button asChild size="sm" variant="outline"><a href={`tel:${phoneDigits}`}><Phone className="mr-1.5 size-4"/>Call</a></Button>
+                    <Button asChild size="sm" variant="outline" disabled={!whatsappDigits}><a href={`https://wa.me/${whatsappDigits}?text=${chatText}`} target="_blank" rel="noreferrer"><MessageCircle className="mr-1.5 size-4"/>Chat</a></Button>
+                    {item.status === "pending" ? <><Button type="button" size="sm" disabled={busy} onClick={() => void updateRequest(item,{status:"approved"})}>{busy?<LoaderCircle className="mr-1.5 size-4 animate-spin"/>:<CheckCircle2 className="mr-1.5 size-4"/>}Approve</Button><Button type="button" size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={() => void updateRequest(item,{status:"declined"})}>Decline</Button></> : item.status === "approved" ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void updateRequest(item,{status:"completed"})}>Mark completed</Button> : null}
+                  </div>
+                  {item.status === "approved" && <p className="mt-2 text-xs text-muted-foreground">Approved by you. Contact the customer directly to confirm the final agreement. This does not create a booking or collect payment.</p>}
+                </article>;
+              })}
+            </div>}
+      </section>
 
       <section className="mt-5 rounded-2xl border border-border/70 bg-muted/30 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
