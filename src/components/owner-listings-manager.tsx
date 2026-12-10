@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { MapPin, LoaderCircle, ChevronLeft, ChevronRight, Search, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MapPin, LoaderCircle, ChevronLeft, ChevronRight, Search, ShieldCheck, Bold, Italic, Underline, List, ListOrdered, Link2, Heading2, Quote, RemoveFormatting } from "lucide-react";
 import { resolvePlace, searchGooglePlacesOnly, type PlaceSuggestion } from "@/lib/places";
 import { CheckCircle2, ClipboardList, ExternalLink, FilePlus2, Pencil, RefreshCw, Store, X } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,58 @@ type FormSchema = {
   fields: Array<{ id: string; label: string; type: string }>;
   taxonomies: Record<string, Array<{ id: number; name: string; slug: string; parent: number }>>;
 };
+
+
+function RichTextDescription({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const editorRef = useRef<HTMLDivElement>(null);
+  const lastValueRef = useRef(value);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || lastValueRef.current === value) return;
+    if (editor.innerHTML !== value) editor.innerHTML = value;
+    lastValueRef.current = value;
+  }, [value]);
+
+  function runCommand(command: string, commandValue?: string) {
+    editorRef.current?.focus();
+    document.execCommand(command, false, commandValue);
+    const next = editorRef.current?.innerHTML ?? "";
+    lastValueRef.current = next;
+    onChange(next);
+  }
+
+  function insertLink() {
+    const raw = window.prompt("Enter the link URL (https://…)");
+    if (!raw) return;
+    const url = raw.trim();
+    if (!/^https?:\\/\\//i.test(url)) {
+      window.alert("Please enter a complete http:// or https:// URL.");
+      return;
+    }
+    runCommand("createLink", url);
+  }
+
+  const tools = [
+    { label: "Bold", icon: Bold, action: () => runCommand("bold") },
+    { label: "Italic", icon: Italic, action: () => runCommand("italic") },
+    { label: "Underline", icon: Underline, action: () => runCommand("underline") },
+    { label: "Heading", icon: Heading2, action: () => runCommand("formatBlock", "<h3>") },
+    { label: "Bulleted list", icon: List, action: () => runCommand("insertUnorderedList") },
+    { label: "Numbered list", icon: ListOrdered, action: () => runCommand("insertOrderedList") },
+    { label: "Quote", icon: Quote, action: () => runCommand("formatBlock", "<blockquote>") },
+    { label: "Link", icon: Link2, action: insertLink },
+    { label: "Clear formatting", icon: RemoveFormatting, action: () => runCommand("removeFormat") },
+  ];
+
+  return <div className="mt-1.5 overflow-hidden rounded-xl border border-border bg-background">
+    <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/40 p-2" role="toolbar" aria-label="Description formatting">
+      {tools.map(({ label, icon: Icon, action }) => <button key={label} type="button" title={label} aria-label={label} onMouseDown={(event) => event.preventDefault()} onClick={action} className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon className="size-4"/></button>)}
+    </div>
+    <div ref={editorRef} contentEditable suppressContentEditableWarning role="textbox" aria-label="Listing description" aria-multiline="true" data-placeholder="Describe the place or service" onInput={(event) => { const next = event.currentTarget.innerHTML; lastValueRef.current = next; onChange(next); }} onBlur={(event) => { const next = event.currentTarget.innerHTML; lastValueRef.current = next; onChange(next); }} className="listing-description-editor min-h-40 max-h-80 overflow-y-auto px-3 py-3 text-sm leading-6 text-foreground outline-none" />
+    <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"><span>Use the toolbar to format your description.</span><span>{value.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").length.toLocaleString()} / 12,000</span></div>
+  </div>;
+}
 
 async function fileToBase64(file: File): Promise<string> { return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onerror = () => reject(new Error("Could not read image file.")); reader.onload = () => { const result = String(reader.result ?? ""); resolve(result.slice(result.indexOf(",") + 1)); }; reader.readAsDataURL(file); }); }
 
@@ -564,7 +616,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
         {formError && <p role="alert" className="mt-4 rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{formError}</p>}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium sm:col-span-2">Listing name <span className="text-destructive">*</span><input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal" placeholder="Business or place name"/></label>
-          <label className="block text-sm font-medium sm:col-span-2">Description<textarea rows={4} maxLength={12000} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1.5 w-full rounded-xl border border-border bg-background p-3 font-normal" placeholder="Describe the place or service"/></label>
+          <div className="block text-sm font-medium sm:col-span-2"><label htmlFor="listing-description-editor">Description</label><div id="listing-description-editor"><RichTextDescription value={description} onChange={setDescription}/></div></div>
           <div className="relative block text-sm font-medium sm:col-span-2">
             Business address
             <div className="relative mt-1.5">
