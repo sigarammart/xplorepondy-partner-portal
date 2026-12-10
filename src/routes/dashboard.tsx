@@ -1475,6 +1475,7 @@ function ListingOwnerDashboardPage() {
                     email={email}
                     identityToken={identityToken ?? undefined}
                     onRequestUpdated={(updated) => setVehicleBookingRequests((current) => current.map((item) => item.id === updated.id ? updated : item))}
+                    onRequestsLoaded={setVehicleBookingRequests}
                   />
                 )}
               </section>
