@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Loade
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { RichTextDescription } from "@/components/rich-text-description";
 import { useAppLoggedIn } from "@/lib/app-session";
 import { fetchEventCategories, searchEventPlaces, submitEventFromApp, type EventCategoryOption, type EventPlaceOption, type NewEventPayload } from "@/lib/events-api";
 import { useSession } from "@/store/session";
@@ -128,6 +129,11 @@ function SubmitEventPage() {
         return false;
       }
     }
+    if (target === 1 && !draft.description.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()) {
+      setStep(1);
+      setError("Enter an event description before continuing.");
+      return false;
+    }
     if (target === 1 && draft.start_datetime && draft.end_datetime && draft.end_datetime <= draft.start_datetime) {
       setStep(1);
       setError("The event end date and time must be after its start.");
@@ -244,7 +250,7 @@ function SubmitEventPage() {
             <section data-submit-step="1" hidden={step !== 1} className="space-y-5">
               <div><h2 className="font-display text-xl font-semibold">Event details</h2><p className="mt-1 text-sm text-muted-foreground">Tell visitors what your event is about and when it takes place.</p></div>
               <div><label className={labelClass} htmlFor="event-title">Event title *</label><input id="event-title" className={fieldClass} required maxLength={180} value={draft.title} onChange={(e) => setField("title", e.target.value)} placeholder="e.g. Heritage Music Night" /></div>
-              <div><label className={labelClass} htmlFor="event-description">Event description *</label><textarea id="event-description" className={fieldClass} required rows={6} maxLength={20000} value={draft.description} onChange={(e) => setField("description", e.target.value)} placeholder="Describe the event, highlights and what visitors can expect…" /></div>
+              <div><RichTextDescription id="event-description" label="Event description *" value={draft.description} onChange={(value) => setField("description", value)} placeholder="Describe the event, highlights and what visitors can expect…" maxLength={20000} /></div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label className={labelClass} htmlFor="event-start">Start date and time *</label><input id="event-start" type="datetime-local" min={minDate} className={fieldClass} required value={draft.start_datetime} onChange={(e) => setField("start_datetime", e.target.value)} /></div>
                 <div><label className={labelClass} htmlFor="event-end">End date and time *</label><input id="event-end" type="datetime-local" min={draft.start_datetime || minDate} className={fieldClass} required value={draft.end_datetime} onChange={(e) => setField("end_datetime", e.target.value)} /></div>
