@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { MapPin, LoaderCircle, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { MapPin, LoaderCircle, ChevronLeft, ChevronRight, Search, ShieldCheck } from "lucide-react";
 import { resolvePlace, searchGooglePlacesOnly, type PlaceSuggestion } from "@/lib/places";
 import { CheckCircle2, ClipboardList, ExternalLink, FilePlus2, Pencil, RefreshCw, Store, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { createOwnerListingSubmission, fetchAdminListingDetail, fetchAdminListings, fetchOwnerListingFormSchema, fetchOwnerListings, searchAdminListings, submitOwnerListingEdit, uploadOwnerListingImage } from "@/lib/owner-listings";
+import { createOwnerListingSubmission, fetchAdminListingDetail, fetchAdminListings, fetchOwnerListingFormSchema, fetchOwnerListings, searchAdminListings, searchClaimableListings, submitOwnerListingClaim, submitOwnerListingEdit, uploadOwnerListingImage, type ClaimableListing } from "@/lib/owner-listings";
 
 type OwnerManagedListing = {
   id: number; title: string; description?: string; status: string; url?: string; owner_email?: string; author_email?: string; email?: string; owner?: { email?: string }; author?: { email?: string };
@@ -105,6 +105,18 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   const [taxonomySearch, setTaxonomySearch] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [claimSearch, setClaimSearch] = useState("");
+  const [claimResults, setClaimResults] = useState<ClaimableListing[]>([]);
+  const [claimSearching, setClaimSearching] = useState(false);
+  const [claimSearchError, setClaimSearchError] = useState("");
+  const [claimSelection, setClaimSelection] = useState<ClaimableListing | null>(null);
+  const [claimFirstName, setClaimFirstName] = useState("");
+  const [claimLastName, setClaimLastName] = useState("");
+  const [claimPhone, setClaimPhone] = useState("");
+  const [claimDetails, setClaimDetails] = useState("");
+  const [claimSubmitting, setClaimSubmitting] = useState(false);
+  const [claimSuccess, setClaimSuccess] = useState("");
+  const [submittedClaimIds, setSubmittedClaimIds] = useState<number[]>([]);
   // The owner dashboard selector is the canonical source of listing ownership.
   // Do not display or offer edits for posts returned by the secondary API unless
   // their IDs are also present in that verified owner-scoped list.
@@ -122,6 +134,35 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   const filteredItems = isAdministrator && normalizedListingSearch.length > 0 ? searchItems : localFilteredItems;
   const totalListingPages = isAdministrator ? listingPageCount : Math.max(1, Math.ceil(filteredItems.length / listingsPerPage));
   const paginatedItems = isAdministrator ? filteredItems : filteredItems.slice((listingPage - 1) * listingsPerPage, listingPage * listingsPerPage);
+
+  useEffect(() => {
+    const query = claimSearch.trim();
+    if (isAdministrator || !loggedIn || query.length < 2) {
+      setClaimResults([]);
+      setClaimSearching(false);
+      setClaimSearchError("");
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setClaimSearching(true);
+      setClaimSearchError("");
+      void searchClaimableListings({ data: { search: query, ...ownerIdentity } })
+        .then((result) => {
+          if (cancelled) return;
+          const ownIds = new Set([...allowedListingIds, ...items.map((item) => item.id), ...submittedClaimIds]);
+          setClaimResults((result.items ?? []).filter((item) => !ownIds.has(Number(item.id))));
+        })
+        .catch((reason) => {
+          if (!cancelled) {
+            setClaimResults([]);
+            setClaimSearchError(reason instanceof Error ? reason.message : "Could not search existing listings.");
+          }
+        })
+        .finally(() => { if (!cancelled) setClaimSearching(false); });
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [claimSearch, isAdministrator, loggedIn, email, identityToken, allowedListingIds.join(","), items.map((item) => item.id).join(","), submittedClaimIds.join(",")]);
 
   useEffect(() => {
     const query = addressQuery.trim();
@@ -324,6 +365,34 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     setEditing(source); setTitle(source.title); setDescription(source.description ?? ""); setEnableReservation(false);
     setFields(nextFields); setAddressQuery(nextFields.friendly_address || nextFields.address || ""); setAddressHits([]); setTaxonomies(nextTaxonomies); setTaxonomySearch({}); setFormError(""); setFormOpen(true);
   }
+  async function submitClaim(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!claimSelection || !email) return;
+    setClaimSubmitting(true);
+    setClaimSearchError("");
+    try {
+      await submitOwnerListingClaim({
+        data: {
+          ...ownerIdentity,
+          email,
+          listingId: claimSelection.id,
+          firstName: claimFirstName.trim(),
+          lastName: claimLastName.trim(),
+          phone: claimPhone.trim(),
+          details: claimDetails.trim(),
+        },
+      });
+      setSubmittedClaimIds((current) => [...new Set([...current, claimSelection.id])]);
+      setClaimResults((current) => current.filter((item) => item.id !== claimSelection.id));
+      setClaimSuccess(`Your claim for “${claimSelection.title}” has been submitted for administrator review.`);
+      toast.success("Listing claim submitted.");
+    } catch (reason) {
+      setClaimSearchError(reason instanceof Error ? reason.message : "Your listing claim could not be submitted.");
+    } finally {
+      setClaimSubmitting(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setFormError("");
     const intervalFields: Record<string, unknown> = { ...fields };
@@ -390,6 +459,62 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
       </div>
     </div>}
     {error && <div role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><p className="font-medium">Owner listing service unavailable</p><p className="mt-1">{error}</p><p className="mt-1 text-xs">The latest plugin must be installed on WordPress and the server-side bridge secret configured before submissions can be sent.</p></div>}
+    {!isAdministrator && loggedIn && (
+      <section className="mt-5 rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/5 via-card to-card p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-emerald-500/10 p-3 text-emerald-600"><ShieldCheck className="size-6"/></div>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-semibold">Claim an existing listing</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Already listed on Xplore Pondy? Search for your business and request ownership instead of creating a duplicate listing.</p>
+          </div>
+        </div>
+        <div className="relative mt-4">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
+          <input
+            type="search"
+            value={claimSearch}
+            onChange={(event) => setClaimSearch(event.target.value)}
+            placeholder="Search your business or listing name…"
+            aria-label="Search existing Xplore Pondy listings to claim"
+            className="h-12 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+          {claimSearching && <LoaderCircle className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-primary"/>}
+        </div>
+        {claimSearch.trim().length < 2 ? (
+          <p className="mt-2 text-xs text-muted-foreground">Enter at least two characters to search the public directory.</p>
+        ) : claimSearchError ? (
+          <p role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{claimSearchError}</p>
+        ) : !claimSearching && claimResults.length === 0 ? (
+          <p className="mt-3 rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">No claimable listings found. Check the spelling or try another business name.</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {claimResults.map((candidate) => (
+              <article key={candidate.id} className="flex flex-col gap-3 rounded-xl border border-border/70 bg-background p-3 sm:flex-row sm:items-center">
+                {candidate.featured_image
+                  ? <img src={candidate.featured_image} alt="" className="size-14 shrink-0 rounded-xl object-cover"/>
+                  : <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"><Store className="size-6"/></div>}
+                <div className="min-w-0 flex-1">
+                  <h4 className="truncate font-semibold">{candidate.title}</h4>
+                  <p className="mt-1 text-xs text-muted-foreground">Listing ID: {candidate.id}</p>
+                  {candidate.url && <a href={candidate.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">View public listing <ExternalLink className="size-3"/></a>}
+                </div>
+                <Button type="button" size="sm" onClick={() => {
+                  setClaimSelection(candidate);
+                  setClaimFirstName("");
+                  setClaimLastName("");
+                  setClaimPhone("");
+                  setClaimDetails("");
+                  setClaimSuccess("");
+                  setClaimSearchError("");
+                }}>Claim this listing</Button>
+              </article>
+            ))}
+          </div>
+        )}
+        {claimSuccess && <p role="status" className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="mr-2 inline size-4"/>{claimSuccess}</p>}
+        <p className="mt-3 text-xs text-muted-foreground">Claims are reviewed by the Xplore Pondy team. Ownership and owner tools are enabled only after approval.</p>
+      </section>
+    )}
     {!loading && !error && items.length === 0 && <div className="mt-4 rounded-2xl border border-dashed border-border p-5 text-center"><Store className="mx-auto size-7 text-muted-foreground"/><p className="mt-2 font-medium">No owner-managed listings found</p><p className="mt-1 text-sm text-muted-foreground">Submit a new directory listing for administrator review.</p><Button className="mt-3" onClick={startNew}><FilePlus2 className="mr-2 size-4"/>Add your first listing</Button></div>}
     {filteredItems.length > 0 && <><div className="mt-4 space-y-2">{paginatedItems.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-background p-3 sm:flex-row sm:items-center">
       {item.featured_image ? <img src={item.featured_image} alt="" className="size-16 shrink-0 rounded-xl object-cover"/> : <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-6"/></div>}
@@ -407,6 +532,32 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     </>}
     {!loading && !error && visibleItems.length > 0 && filteredItems.length === 0 && <p className="mt-4 rounded-xl border border-dashed border-border p-5 text-center text-sm text-muted-foreground">No listings match “{listingSearch.trim()}”. Try a different search.</p>}
     {submissions.length > 0 && <div className="mt-6"><div className="flex items-center gap-2"><ClipboardList className="size-5 text-primary"/><h3 className="font-semibold">Submission history</h3></div><div className="mt-3 space-y-2">{submissions.map((submission) => <article key={submission.id} className="rounded-xl border border-border/70 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="font-medium">{submission.title}</p><p className="mt-1 text-xs text-muted-foreground">{submission.kind === "edit" ? `Edit request for listing #${submission.target_listing_id}` : "New listing request"}{submission.created_gmt ? ` · ${new Date(submission.created_gmt).toLocaleDateString()}` : ""}</p></div><span className={`rounded-full px-2 py-1 text-xs font-medium ${statusClass(submission.status)}`}>{statusLabel(submission.status)}</span></div>{submission.review_note && <p className="mt-2 rounded-lg bg-muted/60 p-2 text-sm"><strong>Admin note:</strong> {submission.review_note}</p>}</article>)}</div></div>}
+    {claimSelection && (
+      <div className="fixed inset-0 z-[110] flex items-end justify-center overflow-y-auto bg-black/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Claim an existing listing">
+        <form onSubmit={(event) => void submitClaim(event)} className="w-full max-w-lg rounded-t-3xl bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div><p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">Listing ownership request</p><h2 className="mt-1 font-display text-xl font-semibold">Claim this listing</h2><p className="mt-1 text-sm text-muted-foreground">{claimSelection.title}</p></div>
+            <button type="button" aria-label="Close claim form" onClick={() => setClaimSelection(null)} disabled={claimSubmitting} className="rounded-lg p-2 hover:bg-muted"><X className="size-5"/></button>
+          </div>
+          <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-sm text-muted-foreground">
+            Tell us how you are connected to this business. The Xplore Pondy team will verify your claim before assigning the listing to your account.
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm font-medium">First name<input required maxLength={60} value={claimFirstName} onChange={(event) => setClaimFirstName(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal"/></label>
+            <label className="block text-sm font-medium">Last name<input required maxLength={60} value={claimLastName} onChange={(event) => setClaimLastName(event.target.value)} className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal"/></label>
+            <label className="block text-sm font-medium sm:col-span-2">Account email<input type="email" readOnly value={email ?? ""} className="mt-1.5 h-11 w-full rounded-xl border border-border bg-muted px-3 font-normal text-muted-foreground"/></label>
+            <label className="block text-sm font-medium sm:col-span-2">Phone number<input type="tel" maxLength={30} value={claimPhone} onChange={(event) => setClaimPhone(event.target.value)} placeholder="Business or contact phone" className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal"/></label>
+            <label className="block text-sm font-medium sm:col-span-2">Verification details <span className="text-destructive">*</span><textarea required minLength={10} maxLength={3000} rows={5} value={claimDetails} onChange={(event) => setClaimDetails(event.target.value)} placeholder="Explain your role in this business and provide details that can help verify your ownership or authority…" className="mt-1.5 w-full rounded-xl border border-border bg-background p-3 font-normal"/></label>
+          </div>
+          {claimSearchError && <p role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{claimSearchError}</p>}
+          <p className="mt-3 text-xs text-muted-foreground">Submitting this form does not immediately change the public listing owner. The claim remains pending until it is reviewed.</p>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={() => setClaimSelection(null)} disabled={claimSubmitting}>Cancel</Button>
+            <Button type="submit" disabled={claimSubmitting || !claimFirstName.trim() || !claimLastName.trim() || !email || claimDetails.trim().length < 10}>{claimSubmitting && <LoaderCircle className="mr-2 size-4 animate-spin"/>}{claimSubmitting ? "Submitting…" : "Submit claim"}</Button>
+          </div>
+        </form>
+      </div>
+    )}
     {formOpen && <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-black/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={editing ? "Propose listing edits" : "Submit a new listing"}>
       <form onSubmit={(event) => void submit(event)} className="max-h-[96dvh] w-full max-w-none overflow-y-auto rounded-t-3xl bg-card p-4 shadow-2xl sm:rounded-3xl sm:p-6 md:w-[min(100%,96vw)] lg:w-[min(100%,98vw)]">
         <div className="flex items-start justify-between gap-3"><div><h2 className="font-display text-xl font-semibold">{editing ? "Propose listing edits" : "Add a directory listing"}</h2><p className="mt-1 text-sm text-muted-foreground">{editing ? "Your changes are reviewed before the live listing changes." : "Your listing stays unpublished until an administrator reviews it."}</p></div><button type="button" aria-label="Close form" onClick={() => setFormOpen(false)} className="rounded-lg p-2 hover:bg-muted"><X className="size-5"/></button></div>
