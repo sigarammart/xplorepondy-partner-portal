@@ -796,6 +796,17 @@ function ListingOwnerDashboardPage() {
       for (let attempt = 0; attempt < 5; attempt += 1) {
         result = await fetchOwnerListings({ data: { email, ...(identityToken ? { identityToken } : {}) } }) as typeof result;
         if (cancelled) return;
+        // Publish the actual owner listing options immediately; the remainder
+        // of this loop only waits for dashboard view counters to settle.
+        setOwnedListings((result.owned_items ?? result.items ?? []).map((item) => ({
+          id: item.id,
+          wpId: item.id,
+          slug: item.slug ?? String(item.id),
+          title: item.title ?? "Untitled listing",
+          url: item.url,
+          siteViewCount: Math.max(0, Number(item.site_view_count ?? 0) || 0),
+          appViewCount: Math.max(0, Number(item.app_view_count ?? 0) || 0),
+        })));
         const items = result.items ?? [];
         const hasAnyViews = items.some((item) =>
           Math.max(0, Number(item.site_view_count ?? 0) || 0) +
@@ -1263,7 +1274,7 @@ function ListingOwnerDashboardPage() {
                 email={email}
                 identityToken={identityToken ?? undefined}
                 isAdministrator={isAdministrator}
-                listingsLoading={!isAdministrator && ownerContentLoading}
+                listingsLoading={!isAdministrator && ownedListings.length === 0 && ownerContentLoading}
                 listings={(isAdministrator ? visibleOwnerListings : ownedListings)
                   .map((item) => ({
                     id: Number(item.id ?? item.wpId),
