@@ -479,6 +479,27 @@ function ExperienceOwnerBookingCard({
   );
 }
 
+
+function ListingClaimRequired({ loading, onRefresh }: { loading: boolean; onRefresh: () => void }) {
+  return (
+    <section className="mt-5 flex min-h-[320px] items-center justify-center rounded-3xl border border-border/70 bg-card p-6 text-center sm:p-10">
+      <div className="mx-auto flex max-w-xl flex-col items-center">
+        <span className="flex size-16 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Store className="size-8" /></span>
+        <h2 className="mt-5 font-display text-2xl font-semibold">Your account cannot manage this feature yet.</h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">Your account cannot manage rental vehicles, XP Ads, listing moderators or listing statistics until you claim a listing. Claim an existing business or place on Xplore Pondy and wait for the Xplore Pondy team to approve your request. Once approved, these partner tools will become available automatically.</p>
+        {loading ? (
+          <p className="mt-5 inline-flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Checking your listing access…</p>
+        ) : (
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <Button asChild><Link to="/dashboard" search={{ view: "listings" }}><Store className="mr-2 size-4" />Claim a listing</Link></Button>
+            <Button type="button" variant="outline" onClick={onRefresh}>Refresh access</Button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function ListingOwnerDashboardPage() {
   const { loggedIn, wpUser, grokUser } = useAppLoggedIn();
   const sessionUser = useSession((s) => s.user);
@@ -859,6 +880,8 @@ function ListingOwnerDashboardPage() {
   // endpoint or the session's listing store has supplied view counters. The
   // owner endpoint can return an empty list before the session store hydrates.
   const statisticsDataLoading = isAdministrator ? (adminAllListingsLoading || (!adminAllListingsLoaded && !adminAllListingsError)) : (ownerContentLoading || (!ownerContentError && ownerListings.length === 0 && sessionListings.length === 0));
+  const hasClaimedListing = isAdministrator || ownedListings.length > 0;
+  const listingAccessLoading = !isAdministrator && (!statisticsReady || ownerContentLoading);
 
   const sessionListingsById = new Map(sessionListings.map((item) => [
     String(item.wpId ?? item.id ?? item.slug),
@@ -940,11 +963,11 @@ function ListingOwnerDashboardPage() {
     { key: "overview", label: "Overview", icon: ClipboardList, count: undefined, view: "menu" as const, bookingType: undefined, child: false },
     ...(isAdministrator ? [{ key: "admin-listings", label: "Admin: All Listings", icon: Settings2, count: adminListingsTotalCount || adminListings.length || undefined, view: "admin-listings" as const, bookingType: undefined, child: false }] : []),
     { key: "listings", label: "Listings", icon: Store, count: visibleOwnerListings.length || dashboard?.listings.length || 0, view: "listings" as const, bookingType: undefined, child: false },
-    { key: "statistics", label: "Statistics", icon: ChartNoAxesCombined, count: undefined, view: "statistics" as const, bookingType: undefined, child: false },
+    ...(hasClaimedListing ? [{ key: "statistics", label: "Statistics", icon: ChartNoAxesCombined, count: undefined, view: "statistics" as const, bookingType: undefined, child: false }] : []),
     { key: "status", label: "My Status", icon: Camera, count: undefined, view: "status" as const, bookingType: undefined, child: false },
-    { key: "moderators", label: "Listing Moderators", icon: ShieldCheck, count: undefined, view: "moderators" as const, bookingType: undefined, child: false },
-    { key: "rentals", label: "Rental Vehicles", icon: CarFront, count: undefined, view: "rentals" as const, bookingType: undefined, child: false },
-    { key: "ads", label: "XP Ads", icon: Megaphone, count: undefined, view: "ads" as const, bookingType: undefined, child: false },
+    ...(hasClaimedListing ? [{ key: "moderators", label: "Listing Moderators", icon: ShieldCheck, count: undefined, view: "moderators" as const, bookingType: undefined, child: false }] : []),
+    ...(hasClaimedListing ? [{ key: "rentals", label: "Rental Vehicles", icon: CarFront, count: undefined, view: "rentals" as const, bookingType: undefined, child: false }] : []),
+    ...(hasClaimedListing ? [{ key: "ads", label: "XP Ads", icon: Megaphone, count: undefined, view: "ads" as const, bookingType: undefined, child: false }] : []),
     { key: "events", label: "Events", icon: CalendarDays, count: events.length, view: "events" as const, bookingType: undefined, child: false },
     { key: "experiences", label: "Experiences", icon: Ticket, count: experiences.length, view: "experiences" as const, bookingType: undefined, child: false },
     { key: "bookings", label: "Bookings", icon: ClipboardList, count: totalBookings, view: "bookings" as const, bookingType: undefined, child: false },
@@ -1266,7 +1289,11 @@ function ListingOwnerDashboardPage() {
               </>
             )}
 
-            {view === "moderators" && (
+            {!isAdministrator && !hasClaimedListing && ["rentals", "ads", "moderators", "statistics"].includes(view) && (
+              <ListingClaimRequired loading={listingAccessLoading} onRefresh={() => { setRefreshKey((key) => key + 1); toast.success("Checking listing claim status…"); }} />
+            )}
+
+            {view === "moderators" && hasClaimedListing && (
               <ListingModeratorsManager
                 email={email}
                 identityToken={identityToken ?? undefined}
@@ -1278,7 +1305,7 @@ function ListingOwnerDashboardPage() {
               />
             )}
 
-            {view === "rentals" && (
+            {view === "rentals" && hasClaimedListing && (
               <RentalVehiclesManager
                 email={email}
                 identityToken={identityToken ?? undefined}
@@ -1307,7 +1334,7 @@ function ListingOwnerDashboardPage() {
               />
             )}
 
-            {view === "statistics" && (() => {
+            {view === "statistics" && hasClaimedListing && (() => {
               const selectedListings = statisticsListingFilter === "all"
                 ? sortedOwnerListings
                 : sortedOwnerListings.filter((item) => String(item.wpId ?? item.id ?? item.slug) === statisticsListingFilter);
@@ -1575,7 +1602,7 @@ function ListingOwnerDashboardPage() {
               </section>
             )}
 
-            {view === "ads" && (
+            {view === "ads" && hasClaimedListing && (
               <PartnerAdsManager
                 email={email}
                 identityToken={identityToken ?? undefined}
