@@ -16,8 +16,8 @@ if (defined('XP_RENTALS_LOADED')) {
 }
 define('XP_RENTALS_LOADED', true);
 
-define('XP_RENTALS_VERSION', '0.1.6');
-define('XP_RENTALS_DB_VERSION', '4');
+define('XP_RENTALS_VERSION', '0.1.7');
+define('XP_RENTALS_DB_VERSION', '5');
 define('XP_RENTALS_PLUGIN_FILE', __FILE__);
 define('XP_RENTALS_PLUGIN_DIR', plugin_dir_path(__FILE__));
 
@@ -122,9 +122,34 @@ function xp_rentals_install_tables() {
         KEY owner_user_id (owner_user_id)
     ) {$charset};";
 
+    $requests = $wpdb->prefix . 'xp_rental_requests';
+    $sql_requests = "CREATE TABLE {$requests} (
+        id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+        request_code varchar(32) NOT NULL,
+        vehicle_id bigint(20) unsigned NOT NULL,
+        owner_user_id bigint(20) unsigned NOT NULL,
+        customer_user_id bigint(20) unsigned NULL,
+        customer_name varchar(150) NOT NULL,
+        customer_email varchar(190) NOT NULL,
+        customer_phone varchar(40) NOT NULL,
+        pickup_datetime datetime NOT NULL,
+        return_datetime datetime NOT NULL,
+        customer_message text NULL,
+        owner_comment text NULL,
+        request_status varchar(20) NOT NULL DEFAULT 'pending',
+        created_at datetime NOT NULL,
+        updated_at datetime NOT NULL,
+        PRIMARY KEY  (id),
+        UNIQUE KEY request_code (request_code),
+        KEY owner_status (owner_user_id,request_status),
+        KEY vehicle_dates (vehicle_id,pickup_datetime,return_datetime),
+        KEY customer_user_id (customer_user_id)
+    ) {$charset};";
+
     dbDelta($sql_vehicles);
     dbDelta($sql_bookings);
     dbDelta($sql_blocks);
+    dbDelta($sql_requests);
 }
 
 add_action('plugins_loaded', function () {
@@ -162,7 +187,7 @@ add_action('plugins_loaded', function () {
 
 function xp_rentals_table($name) {
     global $wpdb;
-    $allowed = ['vehicles', 'bookings', 'blocks'];
+    $allowed = ['vehicles', 'bookings', 'blocks', 'requests'];
     if (!in_array($name, $allowed, true)) {
         return '';
     }
@@ -544,6 +569,25 @@ add_action('rest_api_init', function () {
         ],
     ]);
 
+    register_rest_route('xplore-rentals/v1', '/partner/requests', [
+        [
+            'methods' => WP_REST_Server::READABLE,
+            'permission_callback' => 'xp_rentals_current_user',
+            'callback' => 'xp_rentals_partner_list_requests',
+            'args' => [
+                'status' => ['sanitize_callback' => 'sanitize_key'],
+                'vehicle_id' => ['sanitize_callback' => 'absint'],
+            ],
+        ],
+    ]);
+    register_rest_route('xplore-rentals/v1', '/partner/requests/(?P<id>\\d+)', [
+        [
+            'methods' => 'POST, PATCH',
+            'permission_callback' => 'xp_rentals_current_user',
+            'callback' => 'xp_rentals_partner_update_request',
+        ],
+    ]);
+
     register_rest_route('xplore-rentals/v1', '/partner/vehicles/(?P<id>\\d+)', [
         [
             'methods' => WP_REST_Server::READABLE,
@@ -598,6 +642,75 @@ add_action('rest_api_init', function () {
         ],
     ]);
 });
+
+function xp_rentals_request_payload($row) {
+    $vehicle = null;
+    global $wpdb;
+    $vehicle_row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . xp_rentals_table('vehicles') . ' WHERE id = %d', (int) $row->vehicle_id));
+    if ($vehicle_row) $vehicle = xp_rentals_vehicle_payload($vehicle_row, true);
+    return [
+        'id' => (int) $row->id,
+        'request_code' => (string) $row->request_code,
+        'vehicle_id' => (int) $row->vehicle_id,
+        'vehicle' => $vehicle,
+        'customer_user_id' => $row->customer_user_id ? (int) $row->customer_user_id : null,
+        'customer_name' => (string) $row->customer_name,
+        'customer_email' => (string) $row->customer_email,
+        'customer_phone' => (string) $row->customer_phone,
+        'pickup_datetime' => (string) $row->pickup_datetime,
+        'return_datetime' => (string) $row->return_datetime,
+        'customer_message' => (string) $row->customer_message,
+        'owner_comment' => (string) $row->owner_comment,
+        'status' => (string) $row->request_status,
+        'created_at' => (string) $row->created_at,
+        'updated_at' => (string) $row->updated_at,
+    ];
+}
+
+function xp_rentals_partner_list_requests(WP_REST_Request $request) {
+    global $wpdb;
+    $user = xp_rentals_current_user($request);
+    if (is_wp_error($user)) return $user;
+    $table = xp_rentals_table('requests');
+    $where = user_can($user, 'manage_options') ? '1=1' : $wpdb->prepare('owner_user_id = %d', $user->ID);
+    $status = sanitize_key((string) $request->get_param('status'));
+    $vehicle_id = absint($request->get_param('vehicle_id'));
+    if (in_array($status, ['pending', 'approved', 'declined', 'completed'], true)) $where .= $wpdb->prepare(' AND request_status = %s', $status);
+    if ($vehicle_id) $where .= $wpdb->prepare(' AND vehicle_id = %d', $vehicle_id);
+    $rows = $wpdb->get_results("SELECT * FROM {$table} WHERE {$where} ORDER BY created_at DESC LIMIT 200");
+    $items = array_map('xp_rentals_request_payload', $rows ?: []);
+    return rest_ensure_response(['items' => $items, 'total' => count($items)]);
+}
+
+function xp_rentals_partner_update_request(WP_REST_Request $request) {
+    global $wpdb;
+    $user = xp_rentals_current_user($request);
+    if (is_wp_error($user)) return $user;
+    $id = absint($request['id']);
+    $table = xp_rentals_table('requests');
+    $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d", $id));
+    if (!$row || (!user_can($user, 'manage_options') && (int) $row->owner_user_id !== (int) $user->ID)) {
+        return new WP_Error('xp_rentals_request_not_found', 'Rental request not found.', ['status' => 404]);
+    }
+    $data = $request->get_json_params();
+    $updates = ['updated_at' => current_time('mysql')];
+    if (isset($data['status'])) {
+        $status = sanitize_key((string) $data['status']);
+        if (!in_array($status, ['pending', 'approved', 'declined', 'completed'], true)) {
+            return new WP_Error('xp_rentals_invalid_request_status', 'Invalid rental request status.', ['status' => 400]);
+        }
+        $updates['request_status'] = $status;
+    }
+    if (array_key_exists('owner_comment', $data)) {
+        $comment = sanitize_textarea_field((string) $data['owner_comment']);
+        if (strlen($comment) > 4000) return new WP_Error('xp_rentals_comment_too_long', 'Comment must be 4000 characters or fewer.', ['status' => 400]);
+        $updates['owner_comment'] = $comment;
+    }
+    $updated = $wpdb->update($table, $updates, ['id' => $id]);
+    if ($updated === false) return new WP_Error('xp_rentals_request_update_failed', 'Could not update this rental request.', ['status' => 500]);
+    $fresh = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d", $id));
+    return rest_ensure_response(xp_rentals_request_payload($fresh));
+}
 
 function xp_rentals_partner_list_vehicles(WP_REST_Request $request) {
     global $wpdb;
