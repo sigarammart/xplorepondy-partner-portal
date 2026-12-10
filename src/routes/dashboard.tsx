@@ -506,6 +506,7 @@ function ListingOwnerDashboardPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const identityToken = useSession((s) => s.wpIdentityToken);
   const [ownerListings, setOwnerListings] = useState<Array<{ id?: number; wpId?: number; slug: string; title: string; url?: string; siteViewCount?: number; appViewCount?: number }>>([]);
+  const [ownedListings, setOwnedListings] = useState<Array<{ id?: number; wpId?: number; slug: string; title: string; url?: string; siteViewCount?: number; appViewCount?: number }>>([]);
   const [ownerViewsSort, setOwnerViewsSort] = useState<"total-desc" | "site-desc" | "app-desc" | "name-asc">("total-desc");
   const [ownerViewsPage, setOwnerViewsPage] = useState(1);
   const OWNER_VIEWS_PAGE_SIZE = 10;
@@ -776,6 +777,7 @@ function ListingOwnerDashboardPage() {
   useEffect(() => {
     if (!email) {
       setOwnerListings([]);
+      setOwnedListings([]);
       setOwnerContentLoading(false);
       return;
     }
@@ -787,7 +789,10 @@ function ListingOwnerDashboardPage() {
       // Some WordPress installs expose the listing records before their view
       // counters have finished syncing. Do not commit an all-zero response to
       // the UI immediately; retry while the counters are still warming up.
-      let result: { items?: Array<{ id: number; title?: string; slug?: string; url?: string; site_view_count?: number; app_view_count?: number }> } = {};
+      let result: {
+        items?: Array<{ id: number; title?: string; slug?: string; url?: string; site_view_count?: number; app_view_count?: number }>;
+        owned_items?: Array<{ id: number; title?: string; slug?: string; url?: string; site_view_count?: number; app_view_count?: number }>;
+      } = {};
       for (let attempt = 0; attempt < 5; attempt += 1) {
         result = await fetchOwnerListings({ data: { email, ...(identityToken ? { identityToken } : {}) } }) as typeof result;
         if (cancelled) return;
@@ -800,7 +805,7 @@ function ListingOwnerDashboardPage() {
         await new Promise((resolve) => setTimeout(resolve, 1200));
       }
       if (cancelled) return;
-      setOwnerListings((result.items ?? []).map((item) => ({
+      const mapOwnerListing = (item: { id: number; title?: string; slug?: string; url?: string; site_view_count?: number; app_view_count?: number }) => ({
         id: item.id,
         wpId: item.id,
         slug: item.slug ?? String(item.id),
@@ -808,7 +813,11 @@ function ListingOwnerDashboardPage() {
         url: item.url,
         siteViewCount: Math.max(0, Number(item.site_view_count ?? 0) || 0),
         appViewCount: Math.max(0, Number(item.app_view_count ?? 0) || 0),
-      })));
+      });
+      // Keep moderator-assigned listings in the broader dashboard, but provide
+      // the Rentals form only the original author-owned listings.
+      setOwnerListings((result.items ?? []).map(mapOwnerListing));
+      setOwnedListings((result.owned_items ?? result.items ?? []).map(mapOwnerListing));
     };
     void loadOwnerListingsWithCounters()
       .catch((reason) => { if (!cancelled) setOwnerContentError(reason instanceof Error ? reason.message : "Could not load owner listings."); })
@@ -1255,7 +1264,7 @@ function ListingOwnerDashboardPage() {
                 identityToken={identityToken ?? undefined}
                 isAdministrator={isAdministrator}
                 listingsLoading={!isAdministrator && ownerContentLoading}
-                listings={(isAdministrator ? visibleOwnerListings : ownerListings)
+                listings={(isAdministrator ? visibleOwnerListings : ownedListings)
                   .map((item) => ({
                     id: Number(item.id ?? item.wpId),
                     title: String(item.title ?? ""),
