@@ -1254,7 +1254,7 @@ function ListingOwnerDashboardPage() {
                 email={email}
                 identityToken={identityToken ?? undefined}
                 isAdministrator={isAdministrator}
-                listings={visibleOwnerListings
+                listings={(isAdministrator ? visibleOwnerListings : ownerListings)
                   .map((item) => ({
                     id: Number(item.id ?? item.wpId),
                     title: String(item.title ?? ""),
