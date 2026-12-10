@@ -20,7 +20,7 @@ function vehicleName(request: RentalRequest) {
     : `Vehicle #${request.vehicle_id}`;
 }
 
-export function VehicleBookingsManager({ email, identityToken, onRequestUpdated }: { email: string; identityToken?: string; onRequestUpdated?: (request: RentalRequest) => void }) {
+export function VehicleBookingsManager({ email, identityToken, onRequestUpdated, onRequestsLoaded }: { email: string; identityToken?: string; onRequestUpdated?: (request: RentalRequest) => void; onRequestsLoaded?: (requests: RentalRequest[]) => void }) {
   const [items, setItems] = useState<RentalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -37,6 +37,7 @@ export function VehicleBookingsManager({ email, identityToken, onRequestUpdated 
       const result = await fetchRentalRequests({ data: identity });
       const rows = result.items ?? [];
       setItems(rows);
+      onRequestsLoaded?.(rows);
       setComments(Object.fromEntries(rows.map((item) => [item.id, item.owner_comment ?? ""])));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load vehicle booking requests.");
