@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Xplore Pondy Rentals
  * Description: Standalone bike and car rental inventory, availability and booking API for Xplore Pondy.
- * Version: 0.1.7
+ * Version: 0.1.8
  * Author: Xplore Pondy
  * Text Domain: xplore-pondy-rentals
  */
