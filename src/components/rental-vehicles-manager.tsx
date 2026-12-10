@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
-import { CarFront, CheckCircle2, CircleAlert, Edit3, Bike, LoaderCircle, Plus, RefreshCw, Trash2, X, Check, MessageCircle, Phone, Clock3, CalendarDays, UserRound, Send, ClipboardCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { CarFront, CheckCircle2, CircleAlert, Edit3, Bike, LoaderCircle, Plus, RefreshCw, Trash2, X, Check, MessageCircle, Phone, Clock3, CalendarDays, UserRound, Send, ClipboardCheck, Search, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { createRentalVehicle, deleteRentalVehicle, fetchRentalMedia, fetchRentalVehicles, fetchRentalRequests, updateRentalRequest, uploadRentalMedia, updateRentalVehicle, type RentalMediaItem, type RentalVehicle, type RentalRequest } from "@/lib/rentals";
@@ -188,6 +188,14 @@ type RentalListingOption = { id: number; title: string; url?: string };
 export function RentalVehiclesManager({ email, identityToken, isAdministrator = false, listings = [], listingsLoading = false }: { email?: string; identityToken?: string; isAdministrator?: boolean; listings?: RentalListingOption[]; listingsLoading?: boolean }) {
   const identity = { email, identityToken };
   const availableListings = listings.filter((item) => Number.isSafeInteger(item.id) && item.id > 0 && item.title.trim());
+  const [listingDropdownOpen, setListingDropdownOpen] = useState(false);
+  const [listingSearch, setListingSearch] = useState("");
+  const listingDropdownRef = useRef<HTMLDivElement | null>(null);
+  const selectedListing = availableListings.find((listing) => String(listing.id) === form.listingId);
+  const filteredListingOptions = availableListings.filter((listing) =>
+    listing.title.toLocaleLowerCase().includes(listingSearch.trim().toLocaleLowerCase()) ||
+    String(listing.id).includes(listingSearch.trim())
+  );
   const [vehicles, setVehicles] = useState<RentalVehicle[]>([]);
   const [requests, setRequests] = useState<RentalRequest[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(true);
@@ -253,6 +261,24 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
       toast.error(reason instanceof Error ? reason.message : "Could not update this rental request.");
     } finally { setRequestBusyId(0); }
   }
+
+  useEffect(() => {
+    if (!listingDropdownOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (event.target instanceof Node && !listingDropdownRef.current?.contains(event.target)) {
+        setListingDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setListingDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [listingDropdownOpen]);
 
   useEffect(() => {
     void load();
@@ -668,14 +694,47 @@ export function RentalVehiclesManager({ email, identityToken, isAdministrator = 
                     <p className="mt-1 text-xs leading-5 text-muted-foreground">Choose one of your own Xplore Pondy listings. This vehicle will be associated with that listing in the rental catalogue.</p>
                   </div>
                 </div>
-                <label className="mt-4 block text-sm font-medium">
-                  Your listing <span className="text-destructive">*</span>
-                  <select required value={form.listingId} onChange={(event) => setField("listingId", event.target.value)} className="mt-1.5 h-12 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
-                    <option value="">Select a listing you own</option>
-                    {form.listingId && !availableListings.some((listing) => String(listing.id) === form.listingId) && <option value={form.listingId}>Listing #{form.listingId} — no longer in your owned listings</option>}
-                    {availableListings.map((listing) => <option key={listing.id} value={String(listing.id)}>{listing.title}</option>)}
-                  </select>
-                </label>
+                <div className="mt-4 block text-sm" ref={listingDropdownRef}>
+                  <span className="font-medium">Your listing <span className="text-destructive">*</span></span>
+                  <div className="relative mt-1.5">
+                    <button
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded={listingDropdownOpen}
+                      aria-controls="rental-owned-listings"
+                      disabled={listingsLoading || availableListings.length === 0}
+                      onClick={() => { setListingSearch(""); setListingDropdownOpen((open) => !open); }}
+                      className="flex h-12 w-full items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 text-left text-sm outline-none transition hover:border-primary/60 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <span className={selectedListing ? "min-w-0 truncate text-foreground" : "min-w-0 truncate text-muted-foreground"}>
+                        {selectedListing?.title || (form.listingId ? "Listing #" + form.listingId + " — no longer in your owned listings" : listingsLoading ? "Loading your listings…" : "Select a listing you own")}
+                      </span>
+                      <ChevronDown className={"size-4 shrink-0 text-muted-foreground transition-transform " + (listingDropdownOpen ? "rotate-180" : "")} />
+                    </button>
+                    {listingDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-xl border border-border bg-card shadow-xl">
+                        <div className="border-b border-border p-2.5">
+                          <div className="flex h-10 items-center gap-2 rounded-lg border border-border bg-background px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+                            <Search className="size-4 shrink-0 text-muted-foreground" />
+                            <input type="search" autoFocus value={listingSearch} onChange={(event) => setListingSearch(event.target.value)} placeholder="Search your listings…" aria-label="Search your owned listings" className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+                            {listingSearch && <button type="button" onClick={() => setListingSearch("")} aria-label="Clear listing search" className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="size-3.5" /></button>}
+                          </div>
+                        </div>
+                        <div id="rental-owned-listings" role="listbox" aria-label="Your owned listings" className="max-h-64 overflow-y-auto p-1.5">
+                          {filteredListingOptions.length > 0 ? filteredListingOptions.map((listing) => {
+                            const isSelected = String(listing.id) === form.listingId;
+                            return (
+                              <button key={listing.id} type="button" role="option" aria-selected={isSelected} onClick={() => { setField("listingId", String(listing.id)); setListingDropdownOpen(false); setListingSearch(""); }} className={"flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-primary/10 hover:text-foreground " + (isSelected ? "bg-primary/10 text-primary" : "text-foreground")}>
+                                <span className="min-w-0"><span className="block truncate font-medium">{listing.title}</span><span className="block text-[11px] text-muted-foreground">Listing #{listing.id}</span></span>
+                                {isSelected && <Check className="size-4 shrink-0 text-primary" />}
+                              </button>
+                            );
+                          }) : <p className="px-3 py-5 text-center text-xs text-muted-foreground">No listings match “{listingSearch.trim()}”. Try another search.</p>}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
                 {listingsLoading ? (
                   <p className="mt-2 text-[11px] text-muted-foreground">Loading your owned listings…</p>
                 ) : availableListings.length === 0 ? (
