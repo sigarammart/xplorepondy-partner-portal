@@ -667,6 +667,102 @@ function xp_rentals_request_payload($row) {
     ];
 }
 
+/**
+ * Accept a customer rental enquiry from the authenticated PWA booking bridge.
+ * The provider is derived exclusively from the rental vehicle row, not request input.
+ */
+add_action('rest_api_init', function () {
+    register_rest_route('xplore-rentals/v1', '/requests', [
+        [
+            'methods' => WP_REST_Server::CREATABLE,
+            'permission_callback' => function (WP_REST_Request $request) {
+                $secret = defined('WP_SOCIAL_SESSION_BRIDGE_SECRET') ? (string) WP_SOCIAL_SESSION_BRIDGE_SECRET : '';
+                $provided = (string) $request->get_header('x-xplore-pwa-secret');
+                return $secret !== '' && $provided !== '' && hash_equals($secret, $provided);
+            },
+            'callback' => 'xp_rentals_create_customer_request',
+        ],
+    ]);
+});
+
+function xp_rentals_create_customer_request(WP_REST_Request $request) {
+    global $wpdb;
+    $data = $request->get_json_params();
+    $vehicle_id = absint($data['vehicle_id'] ?? 0);
+    $customer_name = sanitize_text_field((string) ($data['customer_name'] ?? ''));
+    $customer_email = sanitize_email((string) ($data['customer_email'] ?? ''));
+    $customer_phone = sanitize_text_field((string) ($data['customer_phone'] ?? ''));
+    $pickup = sanitize_text_field((string) ($data['pickup_datetime'] ?? ''));
+    $returning = sanitize_text_field((string) ($data['return_datetime'] ?? ''));
+    $message = sanitize_textarea_field((string) ($data['message'] ?? ''));
+    if (!$vehicle_id || strlen($customer_name) < 2 || !is_email($customer_email) ||
+        strlen($customer_phone) < 7 || strlen($customer_phone) > 40 ||
+        !xp_rentals_valid_request_datetime($pickup) || !xp_rentals_valid_request_datetime($returning) ||
+        $returning <= $pickup || strlen($message) > 4000) {
+        return new WP_Error('xp_rentals_invalid_request', 'Complete the rental dates and contact details.', ['status' => 400]);
+    }
+
+    $vehicles = xp_rentals_table('vehicles');
+    $vehicle = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$vehicles} WHERE id = %d AND status = 'active'", $vehicle_id));
+    if (!$vehicle) return new WP_Error('xp_rentals_vehicle_unavailable', 'This rental vehicle is no longer available.', ['status' => 404]);
+
+    $requests = xp_rentals_table('requests');
+    $rate_key = 'xp_rental_request_' . md5(strtolower($customer_email) . '|' . $vehicle_id);
+    if (get_transient($rate_key)) return new WP_Error('xp_rentals_request_rate_limited', 'A request was sent recently. Please wait before sending another.', ['status' => 429]);
+    set_transient($rate_key, 1, MINUTE_IN_SECONDS);
+
+    $request_code = 'XRR-' . strtoupper(wp_generate_password(8, false, false));
+    $inserted = $wpdb->insert($requests, [
+        'request_code' => $request_code,
+        'vehicle_id' => $vehicle_id,
+        'owner_user_id' => (int) $vehicle->owner_user_id,
+        'customer_user_id' => null,
+        'customer_name' => $customer_name,
+        'customer_email' => $customer_email,
+        'customer_phone' => $customer_phone,
+        'pickup_datetime' => $pickup,
+        'return_datetime' => $returning,
+        'customer_message' => $message,
+        'owner_comment' => '',
+        'request_status' => 'pending',
+        'created_at' => current_time('mysql'),
+        'updated_at' => current_time('mysql'),
+    ]);
+    if (!$inserted) {
+        delete_transient($rate_key);
+        return new WP_Error('xp_rentals_request_save_failed', 'Could not save this rental request.', ['status' => 500]);
+    }
+
+    $owner = get_userdata((int) $vehicle->owner_user_id);
+    if ($owner && is_email($owner->user_email)) {
+        $subject = 'New rental request ' . $request_code;
+        $body = implode("\n", [
+            'A customer has requested this rental vehicle.',
+            'Vehicle: ' . $vehicle->brand . ' ' . $vehicle->model . ' ' . $vehicle->variant,
+            'Pickup: ' . $pickup,
+            'Return: ' . $returning,
+            '',
+            'Customer: ' . $customer_name,
+            'Email: ' . $customer_email,
+            'Phone: ' . $customer_phone,
+            'Message: ' . ($message !== '' ? $message : 'No additional message.'),
+            '',
+            'Open your Partner Portal → Rental Vehicles to review and respond.',
+            'Request: ' . $request_code,
+            'Approval is not automatic; no booking or payment has been created.',
+        ]);
+        wp_mail($owner->user_email, $subject, $body, ['Reply-To: ' . $customer_name . ' <' . $customer_email . '>']);
+    }
+    wp_mail($customer_email, 'Your rental request was sent', "Your request {$request_code} has been sent to the provider. They will contact you. This is not a confirmed booking and no payment has been collected.");
+    return new WP_REST_Response(['ok' => true, 'request_id' => (int) $wpdb->insert_id, 'request_code' => $request_code, 'status' => 'pending'], 201);
+}
+
+function xp_rentals_valid_request_datetime($value) {
+    if (!is_string($value) || !preg_match('/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/', $value)) return false;
+    $date = DateTime::createFromFormat('!Y-m-d H:i:s', $value, wp_timezone());
+    return $date && $date->format('Y-m-d H:i:s') === $value;
+}
+
 function xp_rentals_partner_list_requests(WP_REST_Request $request) {
     global $wpdb;
     $user = xp_rentals_current_user($request);
