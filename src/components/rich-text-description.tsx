@@ -33,7 +33,7 @@ export function RichTextDescription({ id, label, value, onChange, placeholder = 
     const raw = window.prompt("Enter the link URL (https://…)");
     if (!raw) return;
     const url = raw.trim();
-    if (!/^https?:\\/\\//i.test(url)) {
+    if (!/^https?:\/\//i.test(url)) {
       window.alert("Please enter a complete http:// or https:// URL.");
       return;
     }
