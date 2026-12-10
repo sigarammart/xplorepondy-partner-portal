@@ -2088,3 +2088,14 @@ html.dark .xp-home-page .text-primary,
 .listing-description-editor ol { list-style: decimal; }
 .listing-description-editor blockquote { margin: 0.6rem 0; border-left: 3px solid var(--xp-primary); padding-left: 0.8rem; color: var(--xp-muted-fg); }
 .listing-description-editor a { color: var(--xp-primary); text-decoration: underline; }
+
+
+/* Shared rich-text description editor used by event and experience forms. */
+.xp-rich-text-editor:empty::before { content: attr(data-placeholder); color: var(--xp-muted-fg); pointer-events: none; }
+.xp-rich-text-editor p { margin: .45rem 0; }
+.xp-rich-text-editor h3 { margin: .8rem 0 .35rem; font-size: 1.05rem; font-weight: 700; line-height: 1.35; }
+.xp-rich-text-editor ul, .xp-rich-text-editor ol { margin: .5rem 0; padding-left: 1.5rem; }
+.xp-rich-text-editor ul { list-style: disc; }
+.xp-rich-text-editor ol { list-style: decimal; }
+.xp-rich-text-editor blockquote { margin: .6rem 0; border-left: 3px solid var(--xp-primary); padding-left: .8rem; color: var(--xp-muted-fg); }
+.xp-rich-text-editor a { color: var(--xp-primary); text-decoration: underline; }
