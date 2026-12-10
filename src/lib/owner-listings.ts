@@ -176,7 +176,14 @@ export const fetchOwnerListings = createServerFn({ method: "GET" })
         const title = String(item.title ?? "").trim();
         if (Number.isSafeInteger(id) && id > 0 && title) byId.set(id, { ...item, id, title });
       }
-      return { ...(owned as Record<string, unknown>), items: [...byId.values()] };
+      return {
+        ...(owned as Record<string, unknown>),
+        // Keep the original author-owned set distinct from moderator assignments.
+        // Features that require actual ownership (such as attaching rental vehicles)
+        // must not treat a moderator's delegated listing as an owned listing.
+        owned_items: ownedItems,
+        items: [...byId.values()],
+      };
     } catch {
       return owned;
     }
