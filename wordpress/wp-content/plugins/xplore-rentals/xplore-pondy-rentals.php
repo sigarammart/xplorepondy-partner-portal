@@ -16,7 +16,7 @@ if (defined('XP_RENTALS_LOADED')) {
 }
 define('XP_RENTALS_LOADED', true);
 
-define('XP_RENTALS_VERSION', '0.1.7');
+define('XP_RENTALS_VERSION', '0.1.8');
 define('XP_RENTALS_DB_VERSION', '5');
 define('XP_RENTALS_PLUGIN_FILE', __FILE__);
 define('XP_RENTALS_PLUGIN_DIR', plugin_dir_path(__FILE__));
