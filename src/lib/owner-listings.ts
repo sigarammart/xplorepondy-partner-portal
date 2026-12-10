@@ -189,6 +189,66 @@ export const fetchOwnerListings = createServerFn({ method: "GET" })
     }
   });
 
+export type ClaimableListing = {
+  id: number;
+  title: string;
+  slug: string;
+  url: string;
+  featured_image?: string;
+};
+
+export const searchClaimableListings = createServerFn({ method: "GET" })
+  .validator(ownerIdentitySchema.extend({
+    search: z.string().trim().min(2).max(100),
+  }))
+  .handler(async ({ data }) => {
+    const query = new URLSearchParams({ search: data.search.trim() });
+    const payload = await ownerRequest(
+      `/wp-json/xplore/v1/partner/claimable-listings?${query.toString()}`,
+      "GET",
+      undefined,
+      data,
+    ) as { items?: ClaimableListing[]; total?: number };
+    return {
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      total: Number(payload?.total ?? 0),
+    };
+  });
+
+const listingClaimSubmissionSchema = ownerIdentitySchema.extend({
+  listingId: z.number().int().positive(),
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().min(1).max(60),
+  phone: z.string().trim().max(30).default(""),
+  details: z.string().trim().min(10).max(3000),
+  email: z.string().trim().email(),
+});
+
+export const submitOwnerListingClaim = createServerFn({ method: "POST" })
+  .inputValidator((input: z.infer<typeof listingClaimSubmissionSchema>) => listingClaimSubmissionSchema.parse(input))
+  .handler(async ({ data }) => {
+    const signedInUser = await getSessionUser();
+    const accountEmail = signedInUser?.email?.trim().toLowerCase() || data.email.trim().toLowerCase();
+    if (accountEmail !== data.email.trim().toLowerCase()) {
+      throw new Error("Use the email address associated with your signed-in Partner Portal account to claim a listing.");
+    }
+    const { email, identityToken, listingId, firstName, lastName, phone, details } = data;
+    const payload = await ownerRequest("/wp-json/xplore/v1/listing-claims", "POST", {
+      listing_id: listingId,
+      first_name: firstName,
+      last_name: lastName,
+      email: accountEmail,
+      phone,
+      details,
+    }, { email, identityToken }) as { ok?: boolean; message?: string };
+    if (!payload?.ok) {
+      throw new Error(typeof payload?.message === "string" && payload.message.trim()
+        ? payload.message
+        : "Your listing claim could not be submitted.");
+    }
+    return { ok: true };
+  });
+
 export const fetchOwnerListingFormSchema = createServerFn({ method: "GET" })
   .validator(ownerIdentitySchema)
   .handler(async ({ data }) => ownerRequest(`${OWNER_LISTINGS_BASE}/listing-form-schema`, "GET", undefined, data));
