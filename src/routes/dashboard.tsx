@@ -1471,7 +1471,11 @@ function ListingOwnerDashboardPage() {
                    </div>
                 )}
                 {bookingType === "vehicles" && (
-                  <VehicleBookingsManager email={email} identityToken={identityToken ?? undefined} />
+                  <VehicleBookingsManager
+                    email={email}
+                    identityToken={identityToken ?? undefined}
+                    onRequestUpdated={(updated) => setVehicleBookingRequests((current) => current.map((item) => item.id === updated.id ? updated : item))}
+                  />
                 )}
               </section>
             )}
