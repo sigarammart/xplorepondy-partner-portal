@@ -3,20 +3,21 @@ import { ArrowLeft, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Loade
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { RichTextDescription } from "@/components/rich-text-description";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { fetchEventCategories, searchEventPlaces, submitEventFromApp, type EventCategoryOption, type EventPlaceOption, type NewEventPayload } from "@/lib/events-api";
+import { fetchEventCategories, fetchEventTypes, searchEventPlaces, submitEventFromApp, type EventCategoryOption, type EventTypeOption, type EventPlaceOption, type NewEventPayload } from "@/lib/events-api";
 import { useSession } from "@/store/session";
 
 export const Route = createFileRoute("/submit-event")({ component: SubmitEventPage });
 
-type TicketDraft = { name: string; price: string; quantity: string; min_per_order: string; max_per_order: string };
+type TicketDraft = { name: string; price: string; quantity: string; min_per_order: string; max_per_order: string; description: string; fast_filling: boolean };
 type FormDraft = {
   title: string; description: string; start_datetime: string; end_datetime: string;
   venue_name: string; venue_address: string; venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
-  event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; capacity: string;
+  event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; event_type_ids: number[]; capacity: string;
   organizer_name: string; organizer_email: string; organizer_phone: string; things_to_know: string; terms_and_conditions: string;
 };
-const blankTicket = (): TicketDraft => ({ name: "General", price: "0", quantity: "1", min_per_order: "1", max_per_order: "10" });
+const blankTicket = (): TicketDraft => ({ name: "General", price: "0", quantity: "1", min_per_order: "1", max_per_order: "10", description: "", fast_filling: false });
 const localDateTime = () => {
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
@@ -39,6 +40,7 @@ function SubmitEventPage() {
   const displayName = String(grokUser?.displayName || wpUser?.name || "");
   const [step, setStep] = useState(1);
   const [categories, setCategories] = useState<EventCategoryOption[]>([]);
+  const [eventTypes, setEventTypes] = useState<EventTypeOption[]>([]);
   const [placeQuery, setPlaceQuery] = useState("");
   const [places, setPlaces] = useState<EventPlaceOption[]>([]);
   const [placeLoading, setPlaceLoading] = useState(false);
@@ -53,16 +55,23 @@ function SubmitEventPage() {
   const [draft, setDraft] = useState<FormDraft>({
     title: "", description: "", start_datetime: "", end_datetime: "",
     venue_name: "", venue_address: "", venue_listing_id: 0, venue_latitude: null, venue_longitude: null,
-    event_mode: "in_person", ticketing_mode: "free", category_id: 0, capacity: "0",
+    event_mode: "in_person", ticketing_mode: "free", category_id: 0, event_type_ids: [], capacity: "0",
     organizer_name: displayName, organizer_email: email, organizer_phone: "", things_to_know: "", terms_and_conditions: "",
   });
 
   useEffect(() => {
     let active = true;
     if (!loggedIn || !email) { setLoadingCategories(false); return; }
-    fetchEventCategories({ data: { email, identityToken: identityToken ?? undefined } })
-      .then((result) => { if (active) setCategories(result.items ?? []); })
-      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load event categories."); })
+    Promise.all([
+      fetchEventCategories({ data: { email, identityToken: identityToken ?? undefined } }),
+      fetchEventTypes({ data: { email, identityToken: identityToken ?? undefined } }),
+    ])
+      .then(([categoryResult, typeResult]) => {
+        if (!active) return;
+        setCategories(categoryResult.items ?? []);
+        setEventTypes(typeResult.items ?? []);
+      })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load event categories and types."); })
       .finally(() => { if (active) setLoadingCategories(false); });
     return () => { active = false; };
   }, [loggedIn, email, identityToken]);
@@ -112,7 +121,7 @@ function SubmitEventPage() {
     setPlaceQuery("");
   }
 
-  function updateTicket(index: number, key: keyof TicketDraft, value: string) {
+  function updateTicket<K extends keyof TicketDraft>(index: number, key: K, value: TicketDraft[K]) {
     setTickets((current) => current.map((ticket, i) => i === index ? { ...ticket, [key]: value } : ticket));
   }
 
@@ -127,6 +136,11 @@ function SubmitEventPage() {
         window.setTimeout(() => { field.reportValidity(); field.focus(); }, 0);
         return false;
       }
+    }
+    if (target === 1 && !draft.description.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim()) {
+      setStep(1);
+      setError("Enter an event description before continuing.");
+      return false;
     }
     if (target === 1 && draft.start_datetime && draft.end_datetime && draft.end_datetime <= draft.start_datetime) {
       setStep(1);
@@ -176,6 +190,7 @@ function SubmitEventPage() {
         event_mode: draft.event_mode,
         ticketing_mode: draft.ticketing_mode,
         category_id: draft.category_id,
+        event_type_ids: draft.event_type_ids,
         capacity: Math.max(0, Number(draft.capacity) || 0),
         organizer_name: draft.organizer_name.trim(),
         organizer_email: draft.organizer_email.trim(),
@@ -188,6 +203,7 @@ function SubmitEventPage() {
           quantity: Math.max(1, Number(ticket.quantity) || 1),
           min_per_order: Math.max(1, Number(ticket.min_per_order) || 1),
           max_per_order: Math.max(Math.max(1, Number(ticket.min_per_order) || 1), Number(ticket.max_per_order) || 10),
+          description: ticket.description.trim(), fast_filling: ticket.fast_filling,
         })),
         ...(coverImageData ? { cover_image_data: coverImageData, cover_image_name: coverFile?.name } : {}),
         ...(galleryImageData.length ? { gallery_images: galleryImageData } : {}),
@@ -244,13 +260,18 @@ function SubmitEventPage() {
             <section data-submit-step="1" hidden={step !== 1} className="space-y-5">
               <div><h2 className="font-display text-xl font-semibold">Event details</h2><p className="mt-1 text-sm text-muted-foreground">Tell visitors what your event is about and when it takes place.</p></div>
               <div><label className={labelClass} htmlFor="event-title">Event title *</label><input id="event-title" className={fieldClass} required maxLength={180} value={draft.title} onChange={(e) => setField("title", e.target.value)} placeholder="e.g. Heritage Music Night" /></div>
-              <div><label className={labelClass} htmlFor="event-description">Event description *</label><textarea id="event-description" className={fieldClass} required rows={6} maxLength={20000} value={draft.description} onChange={(e) => setField("description", e.target.value)} placeholder="Describe the event, highlights and what visitors can expect…" /></div>
+              <div><RichTextDescription id="event-description" label="Event description *" value={draft.description} onChange={(value) => setField("description", value)} placeholder="Describe the event, highlights and what visitors can expect…" maxLength={20000} /></div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label className={labelClass} htmlFor="event-start">Start date and time *</label><input id="event-start" type="datetime-local" min={minDate} className={fieldClass} required value={draft.start_datetime} onChange={(e) => setField("start_datetime", e.target.value)} /></div>
                 <div><label className={labelClass} htmlFor="event-end">End date and time *</label><input id="event-end" type="datetime-local" min={draft.start_datetime || minDate} className={fieldClass} required value={draft.end_datetime} onChange={(e) => setField("end_datetime", e.target.value)} /></div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label className={labelClass} htmlFor="event-category">Event category</label><select id="event-category" className={fieldClass} value={draft.category_id} onChange={(e) => setField("category_id", Number(e.target.value))}><option value={0}>Choose a category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
+                <div className="sm:col-span-2">
+                  <span className={labelClass}>Event type</span>
+                  <p className="mb-2 text-xs text-muted-foreground">Select all event types that apply. These options come from the WordPress event_type taxonomy.</p>
+                  {loadingCategories ? <p className="text-sm text-muted-foreground">Loading event types…</p> : eventTypes.length ? <div className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-2 lg:grid-cols-3">{eventTypes.map((eventType) => <label key={eventType.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 rounded border-input accent-primary" checked={draft.event_type_ids.includes(eventType.id)} onChange={(e) => setField("event_type_ids", e.target.checked ? [...draft.event_type_ids, eventType.id] : draft.event_type_ids.filter((id) => id !== eventType.id))} /><span>{eventType.parent ? "↳ " : ""}{eventType.name}</span></label>)}</div> : <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">No event types are currently available in WordPress.</p>}
+                </div>
                 <div><label className={labelClass} htmlFor="event-capacity">Capacity (0 = unlimited)</label><input id="event-capacity" type="number" min={0} step={1} className={fieldClass} value={draft.capacity} onChange={(e) => setField("capacity", e.target.value)} /></div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -284,6 +305,8 @@ function SubmitEventPage() {
                     <div><label className={labelClass}>Quantity offered *</label><input className={fieldClass} type="number" min={1} step={1} required value={ticket.quantity} onChange={(e) => updateTicket(index, "quantity", e.target.value)} /></div>
                     <div><label className={labelClass}>Minimum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.min_per_order} onChange={(e) => updateTicket(index, "min_per_order", e.target.value)} /></div>
                     <div><label className={labelClass}>Maximum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.max_per_order} onChange={(e) => updateTicket(index, "max_per_order", e.target.value)} /></div>
+                    <div className="sm:col-span-2"><label className={labelClass}>Ticket description / inclusions</label><textarea className={fieldClass} rows={3} maxLength={2000} value={ticket.description} onChange={(e) => updateTicket(index, "description", e.target.value)} placeholder={"Entry inclusions\nAccess details\nFood and drink information"} /></div>
+                    <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={ticket.fast_filling} onChange={(e) => updateTicket(index, "fast_filling", e.target.checked)} className="size-4 rounded border-input accent-primary" /> Show Fast Filling badge on this ticket</label>
                   </div>
                 </div>)}</div>
               </div>

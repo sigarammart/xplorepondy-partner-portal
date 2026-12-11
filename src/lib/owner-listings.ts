@@ -155,7 +155,99 @@ async function ownerRequest(path: string, method: "GET" | "POST", body?: unknown
 
 export const fetchOwnerListings = createServerFn({ method: "GET" })
   .validator(ownerIdentitySchema)
-  .handler(async ({ data }) => ownerRequest(`${OWNER_LISTINGS_BASE}/listings`, "GET", undefined, data));
+  .handler(async ({ data }) => {
+    const owned = await ownerRequest(`${OWNER_LISTINGS_BASE}/listings`, "GET", undefined, data);
+
+    // Listing Moderators are not owners. Merge their explicitly assigned
+    // status-publishing listings into the common listing source used by the
+    // status manager and other partner features. Keep a graceful fallback
+    // until the WordPress moderator endpoint is deployed.
+    try {
+      const moderated = await ownerRequest(`${OWNER_LISTINGS_BASE}/moderators/listings`, "GET", undefined, data) as {
+        items?: Array<{ id?: number; title?: string; modified?: string; slug?: string; url?: string }>;
+      };
+      const ownedItems = Array.isArray((owned as { items?: unknown[] })?.items)
+        ? (owned as { items: Array<{ id?: number; title?: string; modified?: string; slug?: string; url?: string }> }).items
+        : [];
+      const moderatorItems = Array.isArray(moderated?.items) ? moderated.items : [];
+      const byId = new Map<number, Record<string, unknown>>();
+      for (const item of [...ownedItems, ...moderatorItems]) {
+        const id = Number(item.id ?? 0);
+        const title = String(item.title ?? "").trim();
+        if (Number.isSafeInteger(id) && id > 0 && title) byId.set(id, { ...item, id, title });
+      }
+      return {
+        ...(owned as Record<string, unknown>),
+        // Keep the original author-owned set distinct from moderator assignments.
+        // Features that require actual ownership (such as attaching rental vehicles)
+        // must not treat a moderator's delegated listing as an owned listing.
+        owned_items: ownedItems,
+        items: [...byId.values()],
+      };
+    } catch {
+      return owned;
+    }
+  });
+
+export type ClaimableListing = {
+  id: number;
+  title: string;
+  slug: string;
+  url: string;
+  featured_image?: string;
+};
+
+export const searchClaimableListings = createServerFn({ method: "GET" })
+  .validator(ownerIdentitySchema.extend({
+    search: z.string().trim().min(2).max(100),
+  }))
+  .handler(async ({ data }) => {
+    const query = new URLSearchParams({ search: data.search.trim() });
+    const payload = await ownerRequest(
+      `/wp-json/xplore/v1/partner/claimable-listings?${query.toString()}`,
+      "GET",
+      undefined,
+      data,
+    ) as { items?: ClaimableListing[]; total?: number };
+    return {
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      total: Number(payload?.total ?? 0),
+    };
+  });
+
+const listingClaimSubmissionSchema = ownerIdentitySchema.extend({
+  listingId: z.number().int().positive(),
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().min(1).max(60),
+  phone: z.string().trim().max(30).default(""),
+  details: z.string().trim().min(10).max(3000),
+  email: z.string().trim().email(),
+});
+
+export const submitOwnerListingClaim = createServerFn({ method: "POST" })
+  .inputValidator((input: z.infer<typeof listingClaimSubmissionSchema>) => listingClaimSubmissionSchema.parse(input))
+  .handler(async ({ data }) => {
+    const signedInUser = await getSessionUser();
+    const accountEmail = signedInUser?.email?.trim().toLowerCase() || data.email.trim().toLowerCase();
+    if (accountEmail !== data.email.trim().toLowerCase()) {
+      throw new Error("Use the email address associated with your signed-in Partner Portal account to claim a listing.");
+    }
+    const { email, identityToken, listingId, firstName, lastName, phone, details } = data;
+    const payload = await ownerRequest("/wp-json/xplore/v1/listing-claims", "POST", {
+      listing_id: listingId,
+      first_name: firstName,
+      last_name: lastName,
+      email: accountEmail,
+      phone,
+      details,
+    }, { email, identityToken }) as { ok?: boolean; message?: string };
+    if (!payload?.ok) {
+      throw new Error(typeof payload?.message === "string" && payload.message.trim()
+        ? payload.message
+        : "Your listing claim could not be submitted.");
+    }
+    return { ok: true };
+  });
 
 export const fetchOwnerListingFormSchema = createServerFn({ method: "GET" })
   .validator(ownerIdentitySchema)
@@ -186,6 +278,7 @@ export const uploadOwnerListingImage = createServerFn({ method: "POST" })
 const adminListingsSchema = ownerIdentitySchema.extend({
   page: z.number().int().positive().optional().default(1),
   perPage: z.number().int().positive().max(100).optional().default(100),
+  search: z.string().trim().max(120).optional(),
 });
 
 async function attachCanonicalAppViewCounts<T extends { id?: number; app_view_count?: number }>(
@@ -231,8 +324,8 @@ const partnerAdSchema = z.object({
   target_url: z.string().trim().url().max(2000).optional().or(z.literal("")),
   link_type: z.string().trim().max(80).optional().or(z.literal("")),
   custom_url: z.string().trim().url().max(2000).optional().or(z.literal("")),
-  position: z.enum(["homepage_top", "explore_top", "listing_loop_between", "sidebar_top", "sidebar_bottom", "sidebar_map_top", "homepage_sub"]),
-  positions: z.array(z.enum(["homepage_top", "explore_top", "listing_loop_between", "sidebar_top", "sidebar_bottom", "sidebar_map_top", "homepage_sub"])).min(1).optional(),
+  position: z.enum(["homepage_top", "explore_top", "listing_loop_between", "sidebar_top", "sidebar_bottom", "sidebar_map_top", "explore_map_top_ad_1", "explore_map_top_ad_2", "homepage_sub"]),
+  positions: z.array(z.enum(["homepage_top", "explore_top", "listing_loop_between", "sidebar_top", "sidebar_bottom", "sidebar_map_top", "explore_map_top_ad_1", "explore_map_top_ad_2", "homepage_sub"])).min(1).optional(),
   listing_id: z.number().int().positive().optional(),
   listing_ids: z.array(z.number().int().positive()).optional(),
   start_date: z.string().trim().max(80).optional().or(z.literal("")),
@@ -351,12 +444,49 @@ export const fetchAdminListingDetail = createServerFn({ method: "GET" })
     );
   });
 
+export const searchAdminListings = createServerFn({ method: "GET" })
+  .validator(ownerIdentitySchema.extend({
+    search: z.string().trim().min(1).max(120),
+  }))
+  .handler(async ({ data }) => {
+    const { search, email, identityToken } = data;
+    const trimmedSearch = search.trim();
+    const query = encodeURIComponent(trimmedSearch);
+    // Search the WordPress listing index server-side instead of filtering the
+    // single 10-row admin page currently loaded in the browser. This keeps the
+    // normal dashboard lightweight while allowing administrators to find any
+    // listing in the catalogue. Numeric queries use the listing ID directly.
+    const endpoint = /^\\d+$/.test(trimmedSearch)
+      ? `/wp-json/wp/v2/listing?include=${query}&per_page=10&_embed=1`
+      : `/wp-json/wp/v2/listing?search=${query}&per_page=10&_embed=1`;
+    const payload = await ownerRequest(
+      endpoint,
+      "GET",
+      undefined,
+      { email, identityToken },
+    ) as Array<Record<string, unknown>>;
+
+    return {
+      items: payload.map((item) => ({
+        id: Number(item.id),
+        title: typeof item.title === "object" && item.title && "rendered" in item.title
+          ? String((item.title as { rendered?: unknown }).rendered ?? `Listing #${item.id}`)
+          : String(item.title ?? `Listing #${item.id}`),
+        status: String(item.status ?? "publish"),
+        url: typeof item.link === "string" ? item.link : undefined,
+        featured_image: undefined,
+      })),
+      total: payload.length,
+    };
+  });
+
 export const fetchAdminListings = createServerFn({ method: "GET" })
   .validator(adminListingsSchema)
   .handler(async ({ data }) => {
-    const { email, identityToken, page, perPage } = data;
+    const { email, identityToken, page, perPage, search } = data;
+    const searchParam = search?.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
     const payload = await ownerRequest(
-      `/wp-json/xplore/v1/admin/listings?page=${page}&per_page=${perPage}`,
+      `/wp-json/xplore/v1/admin/listings?page=${page}&per_page=${perPage}${searchParam}`,
       "GET",
       undefined,
       { email, identityToken },
