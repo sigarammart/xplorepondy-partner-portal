@@ -56,7 +56,7 @@ export function PartnerEventEditLayout({ children }: { children: ReactNode }) {
         <nav id="xp-event-edit-mobile-menu" aria-label="Partner portal navigation" className="border-b border-border bg-card px-3 py-3 shadow-sm md:hidden">
           <div className="grid gap-1">{navLinks(true)}
             <Link to="/qr-scan" onClick={closeMenu} className="xp-partner-nav-link"><QrCode className="size-4" /><span>Scan QR tickets</span></Link>
-            <Link to="/reservation-setup" search={{}} onClick={closeMenu} className="xp-partner-nav-link"><Settings2 className="size-4" /><span>Reservation setup</span></Link>
+            <Link to="/reservation-setup" search={{ listingId: undefined, listingTitle: undefined, listingSlug: undefined }} onClick={closeMenu} className="xp-partner-nav-link"><Settings2 className="size-4" /><span>Reservation setup</span></Link>
           </div>
         </nav>
       </>}
