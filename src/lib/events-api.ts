@@ -153,6 +153,7 @@ export type AdminEventSubmission = {
   title: string;
   description: string;
   status: string;
+  booking_enabled: boolean;
   author_name: string;
   author_email: string;
   created_at: string;
@@ -215,6 +216,13 @@ async function eventAccountRequest<T>(path: string, email: string, identityToken
 export const fetchAdminEventSubmissions = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: AdminEventSubmission[]; pending_count: number }>("admin/events", data.email, data.identityToken));
+
+export const updateAdminEventBooking = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), enabled: z.boolean() }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; booking_enabled: boolean; ticket_sales_enabled: boolean; message: string }>(
+    `admin/events/${data.id}/booking`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), enabled: data.enabled }) },
+  ));
 
 export const moderateEventSubmission = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), decision: z.enum(["approve", "reject"]) }))
