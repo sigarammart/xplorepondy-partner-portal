@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { checkInOwnerTableReservationTicket, fetchTableReservationOwnerDashboard, fetchWpOwnerExperienceBookingRequests, updateWpOwnerExperienceBookingRequestStatus, updateTableReservationOwnerStatus, type ExperienceBookingRequest, type TableReservationOwnerDashboard } from "@/lib/wp-api";
 import { assignAdminListing, fetchAdminListings, fetchOwnerListings } from "@/lib/owner-listings";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, type EventAccountItem, type EventOwnerBookingItem } from "@/lib/events-api";
+import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventSubmissions, moderateEventSubmission, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem } from "@/lib/events-api";
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
@@ -26,9 +26,9 @@ import { fetchRentalRequests, type RentalRequest } from "@/lib/rentals";
 import { authEnabled, signOut } from "@/lib/auth/client";
 
 export const Route = createFileRoute("/dashboard")({
-  validateSearch: (search: Record<string, unknown>): { view?: "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "statistics" | "status" | "moderators" | "rentals"; bookingType?: "table" | "events" | "experiences"; bookingId?: number; listingId?: number } => ({
-    view: ["bookings", "listings", "events", "experiences", "notifications", "admin-listings", "admin-claims", "statistics", "status", "ads", "moderators", "rentals"].includes(String(search.view))
-      ? search.view as "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "statistics" | "status" | "ads" | "moderators" | "rentals"
+  validateSearch: (search: Record<string, unknown>): { view?: "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "moderators" | "rentals"; bookingType?: "table" | "events" | "experiences"; bookingId?: number; listingId?: number } => ({
+    view: ["bookings", "listings", "events", "experiences", "notifications", "admin-listings", "admin-claims", "admin-events", "statistics", "status", "ads", "moderators", "rentals"].includes(String(search.view))
+      ? search.view as "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "ads" | "moderators" | "rentals"
       : undefined,
     bookingType: ["table", "events", "experiences", "vehicles"].includes(String(search.bookingType))
       ? search.bookingType as "table" | "events" | "experiences" | "vehicles"
@@ -517,7 +517,7 @@ function ListingOwnerDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<"menu" | "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "statistics" | "status" | "moderators" | "rentals">(searchView ?? "menu");
+  const [view, setView] = useState<"menu" | "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "moderators" | "rentals">(searchView ?? "menu");
   const [statisticsListingFilter, setStatisticsListingFilter] = useState("all");
   const [statisticsListingSearch, setStatisticsListingSearch] = useState("");
   const [statisticsListingDropdownOpen, setStatisticsListingDropdownOpen] = useState(false);
@@ -552,6 +552,10 @@ function ListingOwnerDashboardPage() {
   const [adminListingsError, setAdminListingsError] = useState("");
   const [adminReservationSettingsError, setAdminReservationSettingsError] = useState("");
   const [adminAssigningId, setAdminAssigningId] = useState<number | null>(null);
+  const [adminEventSubmissions, setAdminEventSubmissions] = useState<AdminEventSubmission[]>([]);
+  const [adminEventSubmissionsLoading, setAdminEventSubmissionsLoading] = useState(false);
+  const [adminEventSubmissionsError, setAdminEventSubmissionsError] = useState("");
+  const [moderatingEventId, setModeratingEventId] = useState<number | null>(null);
 
   const [events, setEvents] = useState<EventAccountItem[]>([]);
   const [experiences, setExperiences] = useState<ExperienceAccountItem[]>([]);
@@ -682,6 +686,7 @@ function ListingOwnerDashboardPage() {
           (type.includes("reservation") || /table reservation|reservation/.test(text));
       });
       const ownerEvents = (eventResult.items ?? []).filter((item) => {
+        if (isAdministrator && item.notification_type === "new_event_submission") return true;
         const text = normalize(`${item.title ?? ""} ${item.body ?? ""}`);
         const eventId = Number(item.event_id);
         const belongsToOwnedEvent = (Number.isFinite(eventId) && ownedEventIds.has(eventId)) ||
@@ -697,6 +702,27 @@ function ListingOwnerDashboardPage() {
     }).finally(() => { if (!cancelled) setOwnerNotificationsLoading(false); });
     return () => { cancelled = true; };
   }, [loggedIn, email, identityToken, dashboard, ownerListings, sessionListings, experiences, events, isAdministrator, refreshKey]);
+
+  useEffect(() => {
+    if (!loggedIn || !isAdministrator || !email) {
+      setAdminEventSubmissions([]);
+      setAdminEventSubmissionsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setAdminEventSubmissionsLoading(true);
+    setAdminEventSubmissionsError("");
+    void fetchAdminEventSubmissions({ data: { email, identityToken: identityToken ?? undefined } })
+      .then((result) => { if (!cancelled) setAdminEventSubmissions(result.items ?? []); })
+      .catch((reason) => {
+        if (!cancelled) {
+          setAdminEventSubmissions([]);
+          setAdminEventSubmissionsError(reason instanceof Error ? reason.message : "Could not load event submissions for review.");
+        }
+      })
+      .finally(() => { if (!cancelled) setAdminEventSubmissionsLoading(false); });
+    return () => { cancelled = true; };
+  }, [loggedIn, isAdministrator, email, identityToken, refreshKey]);
 
   useEffect(() => {
     if (!loggedIn || !isAdministrator || !email) {
@@ -962,6 +988,7 @@ function ListingOwnerDashboardPage() {
   const dashboardNav = [
     { key: "overview", label: "Overview", icon: ClipboardList, count: undefined, view: "menu" as const, bookingType: undefined, child: false },
     ...(isAdministrator ? [{ key: "admin-listings", label: "Admin: All Listings", icon: Settings2, count: adminListingsTotalCount || adminListings.length || undefined, view: "admin-listings" as const, bookingType: undefined, child: false }] : []),
+    ...(isAdministrator ? [{ key: "admin-events", label: "Event Approvals", icon: CalendarCheck, count: adminEventSubmissions.length, view: "admin-events" as const, bookingType: undefined, child: false }] : []),
     { key: "listings", label: "Listings", icon: Store, count: visibleOwnerListings.length || dashboard?.listings.length || 0, view: "listings" as const, bookingType: undefined, child: false },
     ...(hasClaimedListing ? [{ key: "statistics", label: "Statistics", icon: ChartNoAxesCombined, count: undefined, view: "statistics" as const, bookingType: undefined, child: false }] : []),
     { key: "status", label: "My Status", icon: Camera, count: undefined, view: "status" as const, bookingType: undefined, child: false },
@@ -1152,15 +1179,41 @@ function ListingOwnerDashboardPage() {
 
           <main className="xp-partner-main">
             <div className="xp-partner-page-heading">
-              <div><div className="xp-partner-eyebrow">PARTNER WORKSPACE</div><h1>{activeView === "overview" ? "Welcome back" : activeView === "admin-listings" ? "Administrator — All Listings" : activeView === "admin-claims" ? "Listing Claims" : activeView === "listings" ? "My Listings" : activeView === "statistics" ? "Statistics" : activeView === "status" ? "My Status" : activeView === "rentals" ? "Rental Vehicles" : activeView === "ads" ? "XP Ads" : activeView === "events" ? "Events" : activeView === "experiences" ? "Experiences" : activeView === "bookings" ? "Bookings & Reservations" : "Notifications"}</h1><p>{email ? `Signed in as ${email}` : "Manage your business across Xplore Pondy."}</p></div>
+              <div><div className="xp-partner-eyebrow">PARTNER WORKSPACE</div><h1>{activeView === "overview" ? "Welcome back" : activeView === "admin-listings" ? "Administrator — All Listings" : activeView === "admin-claims" ? "Listing Claims" : activeView === "admin-events" ? "Event Approvals" : activeView === "listings" ? "My Listings" : activeView === "statistics" ? "Statistics" : activeView === "status" ? "My Status" : activeView === "rentals" ? "Rental Vehicles" : activeView === "ads" ? "XP Ads" : activeView === "events" ? "Events" : activeView === "experiences" ? "Experiences" : activeView === "bookings" ? "Bookings & Reservations" : "Notifications"}</h1><p>{email ? `Signed in as ${email}` : "Manage your business across Xplore Pondy."}</p></div>
               <div className="xp-partner-page-actions"><span className="xp-partner-date">{new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span><Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setRefreshing(true); setRefreshKey((key) => key + 1); toast.success("Refreshing dashboard data…"); window.setTimeout(() => setRefreshing(false), 900); }}><LoaderCircle className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh data"}</Button></div>
             </div>
 
-            {isAdministrator && (view === "admin-listings" || view === "admin-claims") && (
+            {isAdministrator && (view === "admin-listings" || view === "admin-claims" || view === "admin-events") && (
               <nav aria-label="Admin listing pages" className="mt-5 flex flex-wrap gap-2 border-b border-border/70 pb-3">
                 <Link to="/dashboard" search={{ view: "admin-listings" }} aria-current={view === "admin-listings" ? "page" : undefined} className={"rounded-xl px-4 py-2 text-sm font-medium transition " + (view === "admin-listings" ? "bg-primary text-primary-foreground" : "border border-border/70 text-muted-foreground hover:bg-muted")}>All Listings</Link>
                 <Link to="/dashboard" search={{ view: "admin-claims" }} aria-current={view === "admin-claims" ? "page" : undefined} className={"rounded-xl px-4 py-2 text-sm font-medium transition " + (view === "admin-claims" ? "bg-primary text-primary-foreground" : "border border-border/70 text-muted-foreground hover:bg-muted")}>Listing Claims</Link>
+                <Link to="/dashboard" search={{ view: "admin-events" }} aria-current={view === "admin-events" ? "page" : undefined} className={"rounded-xl px-4 py-2 text-sm font-medium transition " + (view === "admin-events" ? "bg-primary text-primary-foreground" : "border border-border/70 text-muted-foreground hover:bg-muted")}>Event Approvals <span className="ml-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs">{adminEventSubmissions.length}</span></Link>
               </nav>
+            )}
+
+            {view === "admin-events" && isAdministrator && (
+              <section className="mt-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div><h2 className="font-display text-xl font-semibold">Event submissions awaiting approval</h2><p className="mt-1 text-sm text-muted-foreground">Review events submitted by partners. Approved events are published; rejected events return to the owner's drafts.</p></div>
+                  <Button variant="outline" size="sm" disabled={adminEventSubmissionsLoading} onClick={() => setRefreshKey((key) => key + 1)}><LoaderCircle className={`mr-2 size-4 ${adminEventSubmissionsLoading ? "animate-spin" : ""}`} />Refresh queue</Button>
+                </div>
+                {adminEventSubmissionsError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{adminEventSubmissionsError}</p>}
+                {adminEventSubmissionsLoading ? <p className="text-sm text-muted-foreground">Loading pending event submissions…</p> : adminEventSubmissions.length === 0 ? <div className="xp-partner-empty"><CalendarDays className="size-6" /><span>No event submissions are waiting for approval.</span></div> : adminEventSubmissions.map((event) => (
+                  <article key={event.id} className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{event.title}</h3><span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700">Pending review</span></div><p className="mt-1 text-xs text-muted-foreground">Submitted by {event.author_name || "Partner"}{event.author_email ? ` · ${event.author_email}` : ""}{event.created_at ? ` · ${formatDisplayDateTime(event.created_at)}` : ""}</p></div>
+                      <span className="text-xs text-muted-foreground">Event #{event.id}</span>
+                    </div>
+                    <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><p><strong>Event date:</strong> {event.start_datetime || "Not specified"}{event.end_datetime ? ` – ${event.end_datetime}` : ""}</p><p><strong>Venue:</strong> {event.venue_name || "Not specified"}{event.venue_address ? ` · ${event.venue_address}` : ""}</p></div>
+                    {event.description && <p className="mt-3 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}</p>}
+                    <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                      {event.edit_url && <Button asChild size="sm" variant="outline"><a href={event.edit_url} target="_blank" rel="noreferrer">Review in WordPress <ExternalLink className="ml-1 size-3.5" /></a></Button>}
+                      <Button size="sm" variant="outline" disabled={moderatingEventId === event.id} onClick={async () => { setModeratingEventId(event.id); try { const result = await moderateEventSubmission({ data: { id: event.id, email, identityToken: identityToken ?? undefined, decision: "reject" } }); setAdminEventSubmissions((items) => items.filter((item) => item.id !== event.id)); toast.success(result.message || "Event returned to draft."); setRefreshKey((key) => key + 1); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not reject this event."); } finally { setModeratingEventId(null); } }}>Reject</Button>
+                      <Button size="sm" disabled={moderatingEventId === event.id} onClick={async () => { setModeratingEventId(event.id); try { const result = await moderateEventSubmission({ data: { id: event.id, email, identityToken: identityToken ?? undefined, decision: "approve" } }); setAdminEventSubmissions((items) => items.filter((item) => item.id !== event.id)); toast.success(result.message || "Event approved and published."); setRefreshKey((key) => key + 1); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not approve this event."); } finally { setModeratingEventId(null); } }}>{moderatingEventId === event.id ? "Saving…" : "Approve & publish"}</Button>
+                    </div>
+                  </article>
+                ))}
+              </section>
             )}
 
             {view === "admin-claims" && isAdministrator && (
@@ -1608,7 +1661,7 @@ function ListingOwnerDashboardPage() {
             )}
 
             {view === "events" && (
-              <section className="mt-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-display text-xl font-semibold">My events</h2><p className="text-sm text-muted-foreground">Publish and update events, then manage registrations.</p></div><Button asChild size="sm"><Link to="/submit-event"><FilePlus2 className="mr-2 size-4" />Create event</Link></Button></div>{eventsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading events…</p> : events.length === 0 ? <div className="xp-partner-empty mt-4"><CalendarDays className="size-6" /><span>No events found yet. Create your first event to start promoting it.</span></div> : <div className="mt-3 space-y-2">{events.map((event) => <div key={event.id} className="flex flex-col gap-3 rounded-xl border border-border/70 bg-background p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><p className="truncate font-medium">{event.title}</p><p className="mt-1 text-xs text-muted-foreground">{event.start_datetime || "Date to be announced"} · {event.booking_count ?? 0} registrations</p></div><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-muted px-2 py-1 text-xs">{event.status || "Unknown"}</span><Button asChild size="sm" variant="outline"><Link to="/my-events/$eventId/edit" params={{ eventId: String(event.id) }}>Edit event</Link></Button>{event.url && event.status === "publish" && <Button asChild size="sm" variant="ghost"><a href={event.url} target="_blank" rel="noreferrer">View event <ExternalLink className="ml-1 size-3.5" /></a></Button>}</div></div>)}</div>}</section>
+              <section className="mt-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-display text-xl font-semibold">My events</h2><p className="text-sm text-muted-foreground">Publish and update events, then manage registrations.</p></div><Button asChild size="sm"><Link to="/submit-event"><FilePlus2 className="mr-2 size-4" />Create event</Link></Button></div>{eventsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading events…</p> : events.length === 0 ? <div className="xp-partner-empty mt-4"><CalendarDays className="size-6" /><span>No events found yet. Create your first event to start promoting it.</span></div> : <div className="mt-3 space-y-2">{events.map((event) => <div key={event.id} className="flex flex-col gap-3 rounded-xl border border-border/70 bg-background p-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 flex-1"><p className="truncate font-medium">{event.title}</p><p className="mt-1 text-xs text-muted-foreground">{event.start_datetime || "Date to be announced"} · {event.booking_count ?? 0} registrations</p></div><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-xs font-medium ${event.status === "pending" ? "bg-amber-500/10 text-amber-700" : event.review_status === "rejected" ? "bg-destructive/10 text-destructive" : event.status === "publish" ? "bg-emerald-500/10 text-emerald-700" : "bg-muted"}`}>{event.review_status === "rejected" ? "Changes requested" : event.status === "pending" ? "Pending approval" : event.status === "publish" ? "Published" : event.status || "Unknown"}</span><Button asChild size="sm" variant="outline"><Link to="/my-events/$eventId/edit" params={{ eventId: String(event.id) }}>Edit event</Link></Button>{event.url && event.status === "publish" && <Button asChild size="sm" variant="ghost"><a href={event.url} target="_blank" rel="noreferrer">View event <ExternalLink className="ml-1 size-3.5" /></a></Button>}</div></div>)}</div>}</section>
             )}
 
             {view === "experiences" && (
@@ -1668,7 +1721,7 @@ function ListingOwnerDashboardPage() {
 
             {view === "notifications" && (
               <section className="mt-5">
-<div className="xp-partner-panel-header"><div><h2>Notifications inbox</h2><p>Updates for bookings and listing claim decisions. Administrators also see new claims to review.</p></div><Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setRefreshing(true); setRefreshKey((key) => key + 1); toast.success("Refreshing notifications…"); window.setTimeout(() => setRefreshing(false), 900); }}>Refresh inbox</Button></div>{ownerNotificationsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading notifications…</p> : ownerNotificationsError ? <p role="alert" className="mt-4 text-sm text-destructive">{ownerNotificationsError}</p> : totalNotifications === 0 ? <div className="xp-partner-empty mt-4"><Bell className="size-6" /><span>No notifications yet. Booking updates and listing claim decisions will appear here.</span></div> : <div className="xp-partner-notice-list mt-3">{[...ownerClaimNotifications.map((item) => ({ key: `owner-claim-${item.id}`, title: item.status === "approved" ? "Listing claim approved" : "Listing claim rejected", body: `Your claim for ${item.listing_title} was ${item.status}.`, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } })), ...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "events" as const } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "table" as const } }))].map((item) => <Link key={item.key} to="/dashboard" search={item.target} onClick={() => { const match = item.key.match(/^owner-claim-(\d+)$/); if (match && item.unread) void markOwnerClaimNotificationRead(Number(match[1])); }} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}</div>}</section>
+<div className="xp-partner-panel-header"><div><h2>Notifications inbox</h2><p>Updates for bookings, listing claims and event submissions. Administrators receive new event submissions to review.</p></div><Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setRefreshing(true); setRefreshKey((key) => key + 1); toast.success("Refreshing notifications…"); window.setTimeout(() => setRefreshing(false), 900); }}>Refresh inbox</Button></div>{ownerNotificationsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading notifications…</p> : ownerNotificationsError ? <p role="alert" className="mt-4 text-sm text-destructive">{ownerNotificationsError}</p> : totalNotifications === 0 ? <div className="xp-partner-empty mt-4"><Bell className="size-6" /><span>No notifications yet. Booking updates and listing claim decisions will appear here.</span></div> : <div className="xp-partner-notice-list mt-3">{[...ownerClaimNotifications.map((item) => ({ key: `owner-claim-${item.id}`, title: item.status === "approved" ? "Listing claim approved" : "Listing claim rejected", body: `Your claim for ${item.listing_title} was ${item.status}.`, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } })), ...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: isAdministrator && item.notification_type === "new_event_submission" ? { view: "admin-events" as const } : { view: "bookings" as const, bookingType: "events" as const } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "table" as const } }))].map((item) => <Link key={item.key} to="/dashboard" search={item.target} onClick={() => { const match = item.key.match(/^owner-claim-(\d+)$/); if (match && item.unread) void markOwnerClaimNotificationRead(Number(match[1])); }} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}</div>}</section>
             )}
 
           </main>
