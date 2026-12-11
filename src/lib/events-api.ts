@@ -238,6 +238,7 @@ export const fetchMyEvents = createServerFn({ method: "GET" })
   .handler(async ({ data }) => eventAccountRequest<{ items: EventAccountItem[] }>("my-events", data.email, data.identityToken));
 
 export type EventCategoryOption = { id: number; name: string; slug: string };
+export type EventTypeOption = { id: number; name: string; slug: string; parent: number };
 export type EventPlaceOption = { id: number; title: string; address: string; latitude: number | null; longitude: number | null; image: string };
 export type NewEventPayload = {
   title: string;
@@ -252,6 +253,7 @@ export type NewEventPayload = {
   event_mode: "in_person" | "online" | "hybrid";
   ticketing_mode: "free" | "paid" | "external";
   category_id: number;
+  event_type_ids: number[];
   capacity: number;
   organizer_name: string;
   organizer_email: string;
@@ -267,6 +269,10 @@ export type NewEventPayload = {
 export const fetchEventCategories = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: EventCategoryOption[] }>("event-categories", data.email, data.identityToken));
+
+export const fetchEventTypes = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: EventTypeOption[] }>("event-types", data.email, data.identityToken));
 
 export const searchEventPlaces = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), query: z.string().trim().min(2).max(120) }))
@@ -288,6 +294,8 @@ const newEventSchema = z.object({
   event_mode: z.enum(["in_person", "online", "hybrid"]),
   ticketing_mode: z.enum(["free", "paid", "external"]),
   category_id: z.number().int().nonnegative(),
+  event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
+  event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   capacity: z.number().int().min(0).max(1000000),
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
