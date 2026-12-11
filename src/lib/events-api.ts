@@ -330,7 +330,7 @@ export type EditableEvent = {
   start_datetime: string; end_datetime: string; venue_name: string; venue_address: string;
   venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external";
-  category_id: number; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string;
+  category_id: number; event_type_ids: number[]; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string;
   things_to_know: string; terms_and_conditions: string; cover_image: string;
   gallery_images: EditableGalleryImage[]; ticket_types: EditableTicket[];
 };
@@ -348,6 +348,7 @@ const eventEditFields = {
   event_mode: z.enum(["in_person", "online", "hybrid"]),
   ticketing_mode: z.enum(["free", "paid", "external"]),
   category_id: z.number().int().nonnegative(),
+  event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   capacity: z.number().int().min(0).max(1000000),
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
