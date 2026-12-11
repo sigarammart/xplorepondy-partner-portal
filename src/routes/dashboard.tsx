@@ -1206,8 +1206,38 @@ function ListingOwnerDashboardPage() {
                       <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{event.title}</h3><span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700">Pending review</span></div><p className="mt-1 text-xs text-muted-foreground">Submitted by {event.author_name || "Partner"}{event.author_email ? ` · ${event.author_email}` : ""}{event.created_at ? ` · ${formatDisplayDateTime(event.created_at)}` : ""}</p></div>
                       <span className="text-xs text-muted-foreground">Event #{event.id}</span>
                     </div>
-                    <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><p><strong>Event date:</strong> {event.start_datetime || "Not specified"}{event.end_datetime ? ` – ${event.end_datetime}` : ""}</p><p><strong>Venue:</strong> {event.venue_name || "Not specified"}{event.venue_address ? ` · ${event.venue_address}` : ""}</p></div>
-                    {event.description && <p className="mt-3 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}</p>}
+                    <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                      <div className="rounded-xl border border-border/70 bg-background/50 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Event date</p>
+                        <p className="mt-1 text-sm font-semibold">{event.start_datetime ? new Date(event.start_datetime).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Not specified"}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{event.end_datetime ? `Ends ${new Date(event.end_datetime).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : "Date to be confirmed"}</p>
+                      </div>
+                      <div className="rounded-xl border border-border/70 bg-background/50 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Start time</p>
+                        <p className="mt-1 text-sm font-semibold">{event.start_datetime ? new Date(event.start_datetime).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) : "Not specified"}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{event.end_datetime ? `Ends ${new Date(event.end_datetime).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true })}` : "End time not specified"}</p>
+                      </div>
+                      <div className="rounded-xl border border-border/70 bg-background/50 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Event venue</p>
+                        <p className="mt-1 text-sm font-semibold">{event.venue_name || "Not specified"}</p>
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{event.venue_address || "Venue address not provided"}</p>
+                      </div>
+                      <div className="rounded-xl border border-border/70 bg-background/50 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Organizer contact</p>
+                        <p className="mt-1 truncate text-sm font-semibold">{event.organizer_phone || "Phone not provided"}</p>
+                        <p className="mt-1 truncate text-xs text-muted-foreground">{event.organizer_email || event.author_email || "Email not provided"}</p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-background/60 px-3 py-1.5 text-xs text-muted-foreground">{event.event_mode || "Event mode not set"}</span>
+                      <span className="rounded-full bg-background/60 px-3 py-1.5 text-xs text-muted-foreground">{event.ticketing_mode || "Ticketing not set"}</span>
+                      {event.capacity > 0 && <span className="rounded-full bg-background/60 px-3 py-1.5 text-xs text-muted-foreground">Capacity: {event.capacity}</span>}
+                    </div>
+                    {event.ticket_types?.length > 0 && <div className="mt-3 rounded-xl border border-border/70 bg-background/40 p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Ticket options</p><span className="text-xs text-muted-foreground">{event.ticket_types.length} ticket type{event.ticket_types.length === 1 ? "" : "s"}</span></div>
+                      <div className="flex flex-wrap gap-2">{event.ticket_types.slice(0, 4).map((ticket, index) => <span key={ticket.name + index} className="rounded-lg border border-border/70 bg-card px-3 py-2 text-xs"><strong>{ticket.name}</strong><span className="ml-2 text-muted-foreground">{ticket.price > 0 ? `₹${ticket.price.toLocaleString("en-IN")}` : "Free"}</span></span>)}{event.ticket_types.length > 4 && <span className="self-center text-xs text-muted-foreground">+{event.ticket_types.length - 4} more</span>}</div>
+                    </div>}
+                    {event.description && <p className="mt-3 line-clamp-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}</p>}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                       <Button type="button" size="sm" variant="outline" onClick={() => setExpandedAdminEventId((current) => current === event.id ? null : event.id)}>
                         {expandedAdminEventId === event.id ? <><ChevronUp className="mr-1 size-4" />Hide event details</> : <><ChevronDown className="mr-1 size-4" />View full event details</>}
