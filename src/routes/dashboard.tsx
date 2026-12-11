@@ -1231,9 +1231,9 @@ function ListingOwnerDashboardPage() {
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-background/60 px-3 py-1.5 text-xs text-muted-foreground">{event.event_mode || "Event mode not set"}</span>
                       <span className="rounded-full bg-background/60 px-3 py-1.5 text-xs text-muted-foreground">{event.ticketing_mode || "Ticketing not set"}</span>
-                      {event.capacity > 0 && <span className="rounded-full bg-background/60 px-3 py-1.5 text-xs text-muted-foreground">Capacity: {event.capacity}</span>}
+                      {(event.capacity ?? 0) > 0 && <span className="rounded-full bg-background/60 px-3 py-1.5 text-xs text-muted-foreground">Capacity: {event.capacity}</span>}
                     </div>
-                    {event.ticket_types?.length > 0 && <div className="mt-3 rounded-xl border border-border/70 bg-background/40 p-3">
+                    {(event.ticket_types?.length ?? 0) > 0 && <div className="mt-3 rounded-xl border border-border/70 bg-background/40 p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Ticket options</p><span className="text-xs text-muted-foreground">{event.ticket_types.length} ticket type{event.ticket_types.length === 1 ? "" : "s"}</span></div>
                       <div className="flex flex-wrap gap-2">{event.ticket_types.slice(0, 4).map((ticket, index) => <span key={ticket.name + index} className="rounded-lg border border-border/70 bg-card px-3 py-2 text-xs"><strong>{ticket.name}</strong><span className="ml-2 text-muted-foreground">{ticket.price > 0 ? `₹${ticket.price.toLocaleString("en-IN")}` : "Free"}</span></span>)}{event.ticket_types.length > 4 && <span className="self-center text-xs text-muted-foreground">+{event.ticket_types.length - 4} more</span>}</div>
                     </div>}
