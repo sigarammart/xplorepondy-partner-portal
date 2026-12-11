@@ -175,6 +175,7 @@ export type AdminEventSubmission = {
   gallery_images: string[];
   ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
   event_types: string[];
+  event_type_ids: number[];
   url: string;
   preview_url: string;
   edit_url: string;
@@ -225,6 +226,14 @@ export const updateAdminEventBooking = createServerFn({ method: "POST" })
   .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; booking_enabled: boolean; ticket_sales_enabled: boolean; message: string }>(
     `admin/events/${data.id}/booking`, data.email, data.identityToken,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), enabled: data.enabled }) },
+  ));
+
+
+export const updateAdminEventTypes = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), event_type_ids: z.array(z.number().int().positive()).max(30) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; event_type_ids: number[]; event_types: string[]; message: string }>(
+    \`admin/events/\${data.id}/types\`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), event_type_ids: data.event_type_ids }) },
   ));
 
 export const moderateEventSubmission = createServerFn({ method: "POST" })
