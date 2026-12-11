@@ -557,6 +557,7 @@ function ListingOwnerDashboardPage() {
   const [adminEventSubmissionsError, setAdminEventSubmissionsError] = useState("");
   const [moderatingEventId, setModeratingEventId] = useState<number | null>(null);
   const [expandedAdminEventId, setExpandedAdminEventId] = useState<number | null>(null);
+  const [previewAdminEventId, setPreviewAdminEventId] = useState<number | null>(null);
 
   const [events, setEvents] = useState<EventAccountItem[]>([]);
   const [experiences, setExperiences] = useState<ExperienceAccountItem[]>([]);
@@ -1212,7 +1213,7 @@ function ListingOwnerDashboardPage() {
                         {expandedAdminEventId === event.id ? <><ChevronUp className="mr-1 size-4" />Hide event details</> : <><ChevronDown className="mr-1 size-4" />View full event details</>}
                       </Button>
                       <div className="flex flex-wrap items-center justify-end gap-2">
-                        {event.preview_url && <Button asChild size="sm" variant="outline"><a href={event.preview_url} target="_blank" rel="noreferrer">Preview draft <ExternalLink className="ml-1 size-3.5" /></a></Button>}
+                        <Button type="button" size="sm" variant="outline" onClick={() => setPreviewAdminEventId(event.id)}>Preview draft <ExternalLink className="ml-1 size-3.5" /></Button>
                         {event.edit_url && <Button asChild size="sm" variant="outline"><a href={event.edit_url} target="_blank" rel="noreferrer">Edit in WordPress <ExternalLink className="ml-1 size-3.5" /></a></Button>}
                       </div>
                     </div>
@@ -1236,6 +1237,36 @@ function ListingOwnerDashboardPage() {
                     </div>
                   </article>
                 ))}
+                {previewAdminEventId !== null && (() => {
+                  const previewEvent = adminEventSubmissions.find((item) => item.id === previewAdminEventId);
+                  if (!previewEvent) return null;
+                  return (
+                    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-6" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewAdminEventId(null); }}>
+                      <section role="dialog" aria-modal="true" aria-labelledby="admin-event-preview-title" className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-border bg-background shadow-2xl">
+                        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-5 py-4 backdrop-blur">
+                          <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Partner Portal · Draft preview</p><h2 id="admin-event-preview-title" className="font-display text-xl font-semibold">{previewEvent.title}</h2></div>
+                          <Button type="button" size="icon" variant="outline" aria-label="Close event preview" onClick={() => setPreviewAdminEventId(null)}><X className="size-4" /></Button>
+                        </div>
+                        <div className="space-y-6 p-5 sm:p-7">
+                          {previewEvent.cover_image && <img src={previewEvent.cover_image} alt={previewEvent.title} className="max-h-[420px] w-full rounded-xl object-cover" />}
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="rounded-xl border border-border/70 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Date & time</p><p className="mt-2 text-sm font-medium">{previewEvent.start_datetime || "Date not specified"}</p>{previewEvent.end_datetime && <p className="text-sm text-muted-foreground">Until {previewEvent.end_datetime}</p>}</div>
+                            <div className="rounded-xl border border-border/70 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Venue</p><p className="mt-2 text-sm font-medium">{previewEvent.venue_name || "Venue not specified"}</p>{previewEvent.venue_address && <p className="text-sm text-muted-foreground">{previewEvent.venue_address}</p>}</div>
+                          </div>
+                          <div><h3 className="mb-2 font-display text-lg font-semibold">About this event</h3><div className="prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: previewEvent.description || "<p>No description provided.</p>" }} /></div>
+                          {previewEvent.gallery_images?.length > 0 && <div><h3 className="mb-3 font-display text-lg font-semibold">Event gallery</h3><div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{previewEvent.gallery_images.map((image, index) => <img key={image + index} src={image} alt={`${previewEvent.title} gallery ${index + 1}`} className="aspect-[4/3] w-full rounded-lg object-cover" />)}</div></div>}
+                          <div className="grid gap-5 sm:grid-cols-2">
+                            <div><h3 className="mb-2 font-display text-lg font-semibold">Event details</h3><dl className="space-y-2 text-sm"><div><dt className="text-muted-foreground">Event mode</dt><dd className="font-medium">{previewEvent.event_mode || "Not specified"}</dd></div><div><dt className="text-muted-foreground">Ticketing</dt><dd className="font-medium">{previewEvent.ticketing_mode || "Not specified"}</dd></div><div><dt className="text-muted-foreground">Capacity</dt><dd className="font-medium">{previewEvent.capacity || "Not specified"}</dd></div></dl></div>
+                            <div><h3 className="mb-2 font-display text-lg font-semibold">Organizer</h3><dl className="space-y-2 text-sm"><div><dt className="text-muted-foreground">Name</dt><dd className="font-medium">{previewEvent.organizer_name || "Not provided"}</dd></div><div><dt className="text-muted-foreground">Email</dt><dd className="font-medium">{previewEvent.organizer_email || "Not provided"}</dd></div><div><dt className="text-muted-foreground">Phone</dt><dd className="font-medium">{previewEvent.organizer_phone || "Not provided"}</dd></div></dl></div>
+                          </div>
+                          <div><h3 className="mb-3 font-display text-lg font-semibold">Tickets</h3>{previewEvent.ticket_types?.length ? <div className="overflow-x-auto rounded-xl border border-border/70"><table className="w-full text-left text-sm"><thead className="bg-muted/60"><tr><th className="p-3">Ticket</th><th className="p-3">Price</th><th className="p-3">Available</th><th className="p-3">Per order</th></tr></thead><tbody>{previewEvent.ticket_types.map((ticket, index) => <tr key={ticket.name + index} className="border-t border-border/50"><td className="p-3 font-medium">{ticket.name}</td><td className="p-3">{ticket.price > 0 ? `₹${ticket.price.toLocaleString("en-IN")}` : "Free"}</td><td className="p-3">{ticket.quantity}</td><td className="p-3">{ticket.min_per_order}–{ticket.max_per_order}</td></tr>)}</tbody></table></div> : <p className="text-sm text-muted-foreground">No ticket types supplied.</p>}</div>
+                          {previewEvent.things_to_know && <div><h3 className="mb-2 font-display text-lg font-semibold">Things to know</h3><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{previewEvent.things_to_know}</p></div>}
+                          {previewEvent.terms_and_conditions && <div><h3 className="mb-2 font-display text-lg font-semibold">Terms & conditions</h3><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{previewEvent.terms_and_conditions}</p></div>}
+                        </div>
+                      </section>
+                    </div>
+                  );
+                })()}
               </section>
             )}
 
