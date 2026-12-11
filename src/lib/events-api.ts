@@ -174,6 +174,7 @@ export type AdminEventSubmission = {
   cover_image: string;
   gallery_images: string[];
   ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
+  event_types: string[];
   url: string;
   preview_url: string;
   edit_url: string;
