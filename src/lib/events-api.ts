@@ -144,6 +144,22 @@ export type EventAccountItem = {
   attendee_name?: string; customer_name?: string; attendee_email?: string; customer_email?: string;
   attendee_phone?: string; customer_phone?: string; payment_status?: string; payment_method?: string;
 };
+export type AdminEventSubmission = {
+  id: number;
+  title: string;
+  description: string;
+  status: string;
+  author_name: string;
+  author_email: string;
+  created_at: string;
+  start_datetime: string;
+  end_datetime: string;
+  venue_name: string;
+  venue_address: string;
+  url: string;
+  edit_url: string;
+};
+
 export type EventInboxItem = {
   id: number; notification_type: string; title: string; body: string; url: string;
   event_id: number; event_start_datetime?: string; booking_id: number | null; read_at: string | null; created_at: string;
@@ -179,6 +195,17 @@ async function eventAccountRequest<T>(path: string, email: string, identityToken
   if (!response.ok) throw new Error(typeof payload?.message === "string" ? payload.message : "Could not load your event account.");
   return payload as T;
 }
+
+export const fetchAdminEventSubmissions = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: AdminEventSubmission[]; pending_count: number }>("admin/events", data.email, data.identityToken));
+
+export const moderateEventSubmission = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), decision: z.enum(["approve", "reject"]) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; status: string; review_status: string; message: string }>(
+    `admin/events/${data.id}/moderate`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), decision: data.decision }) },
+  ));
 
 export const fetchMyEvents = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
