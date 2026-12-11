@@ -67,7 +67,7 @@ export function PartnerEventEditLayout({ children }: { children: ReactNode }) {
           <nav aria-label="Partner portal navigation">
             {navLinks()}
             <Link to="/qr-scan" className="xp-partner-nav-link"><QrCode className="size-4" /><span>Scan QR tickets</span></Link>
-            <Link to="/reservation-setup" search={{}} className="xp-partner-nav-link"><Settings2 className="size-4" /><span>Reservation setup</span></Link>
+            <Link to="/reservation-setup" search={{ listingId: undefined, listingTitle: undefined, listingSlug: undefined }} className="xp-partner-nav-link"><Settings2 className="size-4" /><span>Reservation setup</span></Link>
           </nav>
           <div className="xp-partner-sidebar-footer"><div className="xp-partner-online-dot" /> Connected to Xplore Pondy</div>
         </aside>
