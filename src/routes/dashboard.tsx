@@ -991,7 +991,7 @@ function ListingOwnerDashboardPage() {
   const dashboardNav = [
     { key: "overview", label: "Overview", icon: ClipboardList, count: undefined, view: "menu" as const, bookingType: undefined, child: false },
     ...(isAdministrator ? [{ key: "admin-listings", label: "Admin: All Listings", icon: Settings2, count: adminListingsTotalCount || adminListings.length || undefined, view: "admin-listings" as const, bookingType: undefined, child: false }] : []),
-    ...(isAdministrator ? [{ key: "admin-events", label: "Event Approvals", icon: CalendarCheck, count: adminEventSubmissions.length, view: "admin-events" as const, bookingType: undefined, child: false }] : []),
+    ...(isAdministrator ? [{ key: "admin-events", label: "Event Approvals", icon: CalendarCheck, count: adminEventSubmissions.filter((item) => item.status === "pending").length, view: "admin-events" as const, bookingType: undefined, child: false }] : []),
     { key: "listings", label: "Listings", icon: Store, count: visibleOwnerListings.length || dashboard?.listings.length || 0, view: "listings" as const, bookingType: undefined, child: false },
     ...(hasClaimedListing ? [{ key: "statistics", label: "Statistics", icon: ChartNoAxesCombined, count: undefined, view: "statistics" as const, bookingType: undefined, child: false }] : []),
     { key: "status", label: "My Status", icon: Camera, count: undefined, view: "status" as const, bookingType: undefined, child: false },
