@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { checkInOwnerTableReservationTicket, fetchTableReservationOwnerDashboard, fetchWpOwnerExperienceBookingRequests, updateWpOwnerExperienceBookingRequestStatus, updateTableReservationOwnerStatus, type ExperienceBookingRequest, type TableReservationOwnerDashboard } from "@/lib/wp-api";
 import { assignAdminListing, fetchAdminListings, fetchOwnerListings } from "@/lib/owner-listings";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventSubmissions, moderateEventSubmission, updateAdminEventBooking, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem } from "@/lib/events-api";
+import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventSubmissions, fetchEventTypes, moderateEventSubmission, updateAdminEventBooking, updateAdminEventTypes, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem, type EventTypeOption } from "@/lib/events-api";
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
@@ -553,6 +553,8 @@ function ListingOwnerDashboardPage() {
   const [adminReservationSettingsError, setAdminReservationSettingsError] = useState("");
   const [adminAssigningId, setAdminAssigningId] = useState<number | null>(null);
   const [adminEventSubmissions, setAdminEventSubmissions] = useState<AdminEventSubmission[]>([]);
+  const [adminEventTypeOptions, setAdminEventTypeOptions] = useState<EventTypeOption[]>([]);
+  const [updatingAdminEventTypesId, setUpdatingAdminEventTypesId] = useState<number | null>(null);
   const [adminEventSubmissionsLoading, setAdminEventSubmissionsLoading] = useState(false);
   const [adminEventSubmissionsError, setAdminEventSubmissionsError] = useState("");
   const [moderatingEventId, setModeratingEventId] = useState<number | null>(null);
@@ -715,8 +717,16 @@ function ListingOwnerDashboardPage() {
     let cancelled = false;
     setAdminEventSubmissionsLoading(true);
     setAdminEventSubmissionsError("");
-    void fetchAdminEventSubmissions({ data: { email, identityToken: identityToken ?? undefined } })
-      .then((result) => { if (!cancelled) setAdminEventSubmissions(result.items ?? []); })
+    void Promise.all([
+      fetchAdminEventSubmissions({ data: { email, identityToken: identityToken ?? undefined } }),
+      fetchEventTypes({ data: { email, identityToken: identityToken ?? undefined } }),
+    ])
+      .then(([result, typeResult]) => {
+        if (!cancelled) {
+          setAdminEventSubmissions(result.items ?? []);
+          setAdminEventTypeOptions(typeResult.items ?? []);
+        }
+      })
       .catch((reason) => {
         if (!cancelled) {
           setAdminEventSubmissions([]);
@@ -1258,6 +1268,11 @@ function ListingOwnerDashboardPage() {
                           <div><h4 className="mb-2 font-semibold">Organizer details</h4><dl className="space-y-1 text-muted-foreground"><div><dt className="inline font-medium text-foreground">Name: </dt><dd className="inline">{event.organizer_name || "Not provided"}</dd></div><div><dt className="inline font-medium text-foreground">Email: </dt><dd className="inline">{event.organizer_email || "Not provided"}</dd></div><div><dt className="inline font-medium text-foreground">Phone: </dt><dd className="inline">{event.organizer_phone || "Not provided"}</dd></div></dl></div>
                         </div>
                         <div><h4 className="mb-2 text-sm font-semibold">Ticket types</h4>{event.ticket_types?.length ? <div className="overflow-x-auto rounded-lg border border-border/60"><table className="w-full text-left text-sm"><thead className="bg-muted/60"><tr><th className="p-2">Ticket</th><th className="p-2">Price</th><th className="p-2">Quantity</th><th className="p-2">Per order</th></tr></thead><tbody>{event.ticket_types.map((ticket, index) => <tr key={ticket.name + index} className="border-t border-border/50"><td className="p-2">{ticket.name}</td><td className="p-2">{ticket.price > 0 ? `₹${ticket.price.toLocaleString("en-IN")}` : "Free"}</td><td className="p-2">{ticket.quantity}</td><td className="p-2">{ticket.min_per_order}–{ticket.max_per_order}</td></tr>)}</tbody></table></div> : <p className="text-sm text-muted-foreground">No ticket types supplied.</p>}</div>
+                        <div className="rounded-xl border border-border/70 p-3">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Event type taxonomy</h4><span className="text-xs text-muted-foreground">Administrator assignment</span></div>
+                          {adminEventTypeOptions.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{adminEventTypeOptions.map((eventType) => <label key={eventType.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 rounded border-input accent-primary" checked={(event.event_type_ids ?? []).includes(eventType.id)} onChange={(e) => setAdminEventSubmissions((items) => items.map((item) => item.id === event.id ? { ...item, event_type_ids: e.target.checked ? [...(item.event_type_ids ?? []), eventType.id] : (item.event_type_ids ?? []).filter((id) => id !== eventType.id) } : item))} /><span>{eventType.parent ? "↳ " : ""}{eventType.name}</span></label>)}</div> : <p className="text-sm text-muted-foreground">No event types are configured in WordPress.</p>}
+                          <div className="mt-3 flex justify-end"><Button size="sm" variant="outline" disabled={updatingAdminEventTypesId === event.id || !adminEventTypeOptions.length} onClick={async () => { setUpdatingAdminEventTypesId(event.id); try { const result = await updateAdminEventTypes({ data: { id: event.id, email, identityToken: identityToken ?? undefined, event_type_ids: event.event_type_ids ?? [] } }); setAdminEventSubmissions((items) => items.map((item) => item.id === event.id ? { ...item, event_type_ids: result.event_type_ids, event_types: result.event_types } : item)); toast.success(result.message || "Event types updated."); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not update event types."); } finally { setUpdatingAdminEventTypesId(null); } }}>{updatingAdminEventTypesId === event.id ? "Saving…" : "Save event types"}</Button></div>
+                        </div>
                         {event.things_to_know && <div><h4 className="mb-2 text-sm font-semibold">Things to know</h4><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.things_to_know}</p></div>}
                         {event.terms_and_conditions && <div><h4 className="mb-2 text-sm font-semibold">Terms & conditions</h4><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.terms_and_conditions}</p></div>}
                       </div>
