@@ -929,6 +929,9 @@ function ListingOwnerDashboardPage() {
                 {item.count !== undefined && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{item.count}</span>}{item.key === "table-reservations" && (item.pendingCount ?? 0) > 0 && <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-500">{item.pendingCount} pending</span>}
               </Link>
             ))}
+            <Link to="/my-events" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted">
+              <CalendarDays className="size-4 shrink-0" /><span>My Events</span>
+            </Link>
             <Link to="/qr-scan" onClick={() => setMobileMenuOpen(false)} className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition hover:bg-muted">
               <QrCode className="size-4 shrink-0" /><span>Scan QR tickets</span>
             </Link>
@@ -968,6 +971,7 @@ function ListingOwnerDashboardPage() {
                   <item.icon className="size-4" /><span>{item.label}</span>{item.count !== undefined && <span className="xp-partner-nav-count">{item.key === "table-reservations" && (item.pendingCount ?? 0) > 0 ? `${item.pendingCount} Pending (${item.count})` : item.count}</span>}
                 </Link>
               ))}
+              <Link to="/my-events" className="xp-partner-nav-link"><CalendarDays className="size-4" /><span>My Events</span></Link>
               <Link to="/qr-scan" className="xp-partner-nav-link"><QrCode className="size-4" /><span>Scan QR tickets</span></Link>
               <Link to="/reservation-setup" search={{}} className="xp-partner-nav-link"><Settings2 className="size-4" /><span>Reservation setup</span></Link>
             </nav>
