@@ -26,7 +26,7 @@ import { fetchRentalRequests, type RentalRequest } from "@/lib/rentals";
 import { authEnabled, signOut } from "@/lib/auth/client";
 
 export const Route = createFileRoute("/dashboard")({
-  validateSearch: (search: Record<string, unknown>): { view?: "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "moderators" | "rentals"; bookingType?: "table" | "events" | "experiences"; bookingId?: number; listingId?: number } => ({
+  validateSearch: (search: Record<string, unknown>): { view?: "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "ads" | "moderators" | "rentals"; bookingType?: "table" | "events" | "experiences" | "vehicles"; bookingId?: number; listingId?: number } => ({
     view: ["bookings", "listings", "events", "experiences", "notifications", "admin-listings", "admin-claims", "admin-events", "statistics", "status", "ads", "moderators", "rentals"].includes(String(search.view))
       ? search.view as "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "ads" | "moderators" | "rentals"
       : undefined,
@@ -517,7 +517,7 @@ function ListingOwnerDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<"menu" | "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "moderators" | "rentals">(searchView ?? "menu");
+  const [view, setView] = useState<"menu" | "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "ads" | "moderators" | "rentals">(searchView ?? "menu");
   const [statisticsListingFilter, setStatisticsListingFilter] = useState("all");
   const [statisticsListingSearch, setStatisticsListingSearch] = useState("");
   const [statisticsListingDropdownOpen, setStatisticsListingDropdownOpen] = useState(false);
