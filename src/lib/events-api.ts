@@ -295,7 +295,6 @@ const newEventSchema = z.object({
   ticketing_mode: z.enum(["free", "paid", "external"]),
   category_id: z.number().int().nonnegative(),
   event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
-  event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   capacity: z.number().int().min(0).max(1000000),
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
