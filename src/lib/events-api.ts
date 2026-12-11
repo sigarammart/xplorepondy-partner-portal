@@ -62,6 +62,8 @@ function normalizeEvent(raw: Record<string, unknown>): XploreEvent {
       salesEnd: asText(ticket.sales_end),
       minPerOrder: Number(ticket.min_per_order ?? 1),
       maxPerOrder: Number(ticket.max_per_order ?? 10),
+      description: asText(ticket.description),
+      fastFilling: ticket.fast_filling === true || ticket.fast_filling === 1 || ticket.fast_filling === "1",
     }];
   }) : [];
   const normalizeGallery = (value: unknown) => Array.isArray(value) ? value.flatMap((item) => {
@@ -171,7 +173,7 @@ export type AdminEventSubmission = {
   terms_and_conditions: string;
   cover_image: string;
   gallery_images: string[];
-  ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number }[];
+  ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
   url: string;
   preview_url: string;
   edit_url: string;
@@ -298,6 +300,8 @@ const newEventSchema = z.object({
     quantity: z.number().int().min(1).max(1000000),
     min_per_order: z.number().int().min(1).max(100),
     max_per_order: z.number().int().min(1).max(100),
+    description: z.string().max(2000).optional().default(""),
+    fast_filling: z.boolean().optional().default(false),
   })).min(1).max(20),
   cover_image_data: z.string().max(4200000).optional(),
   cover_image_name: z.string().max(200).optional(),
@@ -311,7 +315,7 @@ export const submitEventFromApp = createServerFn({ method: "POST" })
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), ...data.event }) },
   ));
 
-export type EditableTicket = { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number };
+export type EditableTicket = { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean };
 export type EditableGalleryImage = { id: number; url: string; thumbnail: string; alt: string };
 export type EditableEvent = {
   id: number; title: string; description: string; status: string;
@@ -342,7 +346,7 @@ const eventEditFields = {
   organizer_phone: z.string().max(40),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
-  ticket_types: z.array(z.object({ name: z.string().trim().min(1).max(100), price: z.number().min(0).max(10000000), quantity: z.number().int().min(1).max(1000000), min_per_order: z.number().int().min(1).max(100), max_per_order: z.number().int().min(1).max(100) })).min(1).max(20),
+  ticket_types: z.array(z.object({ name: z.string().trim().min(1).max(100), price: z.number().min(0).max(10000000), quantity: z.number().int().min(1).max(1000000), min_per_order: z.number().int().min(1).max(100), max_per_order: z.number().int().min(1).max(100), description: z.string().max(2000).optional().default(""), fast_filling: z.boolean().optional().default(false) })).min(1).max(20),
   cover_image_data: z.string().max(4200000).optional(),
   cover_image_name: z.string().max(200).optional(),
   gallery_images: z.array(z.object({ data: z.string().max(4200000), name: z.string().max(200) })).max(8).optional(),
