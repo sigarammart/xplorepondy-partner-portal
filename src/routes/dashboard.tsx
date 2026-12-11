@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { checkInOwnerTableReservationTicket, fetchTableReservationOwnerDashboard, fetchWpOwnerExperienceBookingRequests, updateWpOwnerExperienceBookingRequestStatus, updateTableReservationOwnerStatus, type ExperienceBookingRequest, type TableReservationOwnerDashboard } from "@/lib/wp-api";
 import { assignAdminListing, fetchAdminListings, fetchOwnerListings } from "@/lib/owner-listings";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventSubmissions, moderateEventSubmission, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem } from "@/lib/events-api";
+import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventSubmissions, moderateEventSubmission, updateAdminEventBooking, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem } from "@/lib/events-api";
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
@@ -556,6 +556,7 @@ function ListingOwnerDashboardPage() {
   const [adminEventSubmissionsLoading, setAdminEventSubmissionsLoading] = useState(false);
   const [adminEventSubmissionsError, setAdminEventSubmissionsError] = useState("");
   const [moderatingEventId, setModeratingEventId] = useState<number | null>(null);
+  const [updatingEventBookingId, setUpdatingEventBookingId] = useState<number | null>(null);
   const [expandedAdminEventId, setExpandedAdminEventId] = useState<number | null>(null);
   const [previewAdminEventId, setPreviewAdminEventId] = useState<number | null>(null);
 
@@ -1189,21 +1190,21 @@ function ListingOwnerDashboardPage() {
               <nav aria-label="Admin listing pages" className="mt-5 flex flex-wrap gap-2 border-b border-border/70 pb-3">
                 <Link to="/dashboard" search={{ view: "admin-listings" }} aria-current={view === "admin-listings" ? "page" : undefined} className={"rounded-xl px-4 py-2 text-sm font-medium transition " + (view === "admin-listings" ? "bg-primary text-primary-foreground" : "border border-border/70 text-muted-foreground hover:bg-muted")}>All Listings</Link>
                 <Link to="/dashboard" search={{ view: "admin-claims" }} aria-current={view === "admin-claims" ? "page" : undefined} className={"rounded-xl px-4 py-2 text-sm font-medium transition " + (view === "admin-claims" ? "bg-primary text-primary-foreground" : "border border-border/70 text-muted-foreground hover:bg-muted")}>Listing Claims</Link>
-                <Link to="/dashboard" search={{ view: "admin-events" }} aria-current={view === "admin-events" ? "page" : undefined} className={"rounded-xl px-4 py-2 text-sm font-medium transition " + (view === "admin-events" ? "bg-primary text-primary-foreground" : "border border-border/70 text-muted-foreground hover:bg-muted")}>Event Approvals <span className="ml-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs">{adminEventSubmissions.length}</span></Link>
+                <Link to="/dashboard" search={{ view: "admin-events" }} aria-current={view === "admin-events" ? "page" : undefined} className={"rounded-xl px-4 py-2 text-sm font-medium transition " + (view === "admin-events" ? "bg-primary text-primary-foreground" : "border border-border/70 text-muted-foreground hover:bg-muted")}>Event Approvals <span className="ml-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs">{adminEventSubmissions.filter((item) => item.status === "pending").length}</span></Link>
               </nav>
             )}
 
             {view === "admin-events" && isAdministrator && (
               <section className="mt-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div><h2 className="font-display text-xl font-semibold">Event submissions awaiting approval</h2><p className="mt-1 text-sm text-muted-foreground">Review events submitted by partners. Approved events are published; rejected events return to the owner's drafts.</p></div>
+                  <div><h2 className="font-display text-xl font-semibold">All events</h2><p className="mt-1 text-sm text-muted-foreground">Manage events across every partner account and administrator. Review pending submissions and control ticket booking for each event.</p></div>
                   <Button variant="outline" size="sm" disabled={adminEventSubmissionsLoading} onClick={() => setRefreshKey((key) => key + 1)}><LoaderCircle className={`mr-2 size-4 ${adminEventSubmissionsLoading ? "animate-spin" : ""}`} />Refresh queue</Button>
                 </div>
                 {adminEventSubmissionsError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{adminEventSubmissionsError}</p>}
-                {adminEventSubmissionsLoading ? <p className="text-sm text-muted-foreground">Loading pending event submissions…</p> : adminEventSubmissions.length === 0 ? <div className="xp-partner-empty"><CalendarDays className="size-6" /><span>No event submissions are waiting for approval.</span></div> : adminEventSubmissions.map((event) => (
+                {adminEventSubmissionsLoading ? <p className="text-sm text-muted-foreground">Loading all events…</p> : adminEventSubmissions.length === 0 ? <div className="xp-partner-empty"><CalendarDays className="size-6" /><span>No events have been created yet.</span></div> : adminEventSubmissions.map((event) => (
                   <article key={event.id} className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{event.title}</h3><span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700">Pending review</span></div><p className="mt-1 text-xs text-muted-foreground">Submitted by {event.author_name || "Partner"}{event.author_email ? ` · ${event.author_email}` : ""}{event.created_at ? ` · ${formatDisplayDateTime(event.created_at)}` : ""}</p></div>
+                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{event.title}</h3><span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + (event.status === "pending" ? "bg-amber-500/10 text-amber-700" : event.status === "publish" ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground")}>{event.status === "publish" ? "Published" : event.status === "pending" ? "Pending review" : event.status === "future" ? "Scheduled" : event.status === "private" ? "Private" : "Draft"}</span></div><p className="mt-1 text-xs text-muted-foreground">Submitted by {event.author_name || "Partner"}{event.author_email ? ` · ${event.author_email}` : ""}{event.created_at ? ` · ${formatDisplayDateTime(event.created_at)}` : ""}</p></div>
                       <span className="text-xs text-muted-foreground">Event #{event.id}</span>
                     </div>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -1243,7 +1244,7 @@ function ListingOwnerDashboardPage() {
                         {expandedAdminEventId === event.id ? <><ChevronUp className="mr-1 size-4" />Hide event details</> : <><ChevronDown className="mr-1 size-4" />View full event details</>}
                       </Button>
                       <div className="flex flex-wrap items-center justify-end gap-2">
-                        <Button type="button" size="sm" variant="outline" onClick={() => setPreviewAdminEventId(event.id)}>Preview draft <ExternalLink className="ml-1 size-3.5" /></Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setPreviewAdminEventId(event.id)}>Preview event <ExternalLink className="ml-1 size-3.5" /></Button>
                         {event.edit_url && <Button asChild size="sm" variant="outline"><a href={event.edit_url} target="_blank" rel="noreferrer">Edit in WordPress <ExternalLink className="ml-1 size-3.5" /></a></Button>}
                       </div>
                     </div>
@@ -1261,9 +1262,18 @@ function ListingOwnerDashboardPage() {
                         {event.terms_and_conditions && <div><h4 className="mb-2 text-sm font-semibold">Terms & conditions</h4><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.terms_and_conditions}</p></div>}
                       </div>
                     )}
-                    <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-                      <Button size="sm" variant="outline" disabled={moderatingEventId === event.id} onClick={async () => { setModeratingEventId(event.id); try { const result = await moderateEventSubmission({ data: { id: event.id, email, identityToken: identityToken ?? undefined, decision: "reject" } }); setAdminEventSubmissions((items) => items.filter((item) => item.id !== event.id)); toast.success(result.message || "Event returned to draft."); setRefreshKey((key) => key + 1); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not reject this event."); } finally { setModeratingEventId(null); } }}>Reject</Button>
-                      <Button size="sm" disabled={moderatingEventId === event.id} onClick={async () => { setModeratingEventId(event.id); try { const result = await moderateEventSubmission({ data: { id: event.id, email, identityToken: identityToken ?? undefined, decision: "approve" } }); setAdminEventSubmissions((items) => items.filter((item) => item.id !== event.id)); toast.success(result.message || "Event approved and published."); setRefreshKey((key) => key + 1); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not approve this event."); } finally { setModeratingEventId(null); } }}>{moderatingEventId === event.id ? "Saving…" : "Approve & publish"}</Button>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm font-semibold">Ticket booking</span>
+                        <button type="button" role="switch" aria-checked={event.booking_enabled} aria-label={`${event.booking_enabled ? "Disable" : "Enable"} booking for ${event.title}`} disabled={updatingEventBookingId === event.id} onClick={async () => { const enabled = !event.booking_enabled; setUpdatingEventBookingId(event.id); try { const result = await updateAdminEventBooking({ data: { id: event.id, email, identityToken: identityToken ?? undefined, enabled } }); setAdminEventSubmissions((items) => items.map((item) => item.id === event.id ? { ...item, booking_enabled: result.booking_enabled } : item)); toast.success(result.message || (enabled ? "Booking enabled." : "Booking disabled.")); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not update booking settings."); } finally { setUpdatingEventBookingId(null); } }} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 ${event.booking_enabled ? "bg-primary" : "bg-muted-foreground/40"}`}>
+                          <span className={`inline-block size-4 rounded-full bg-white shadow transition-transform ${event.booking_enabled ? "translate-x-6" : "translate-x-1"}`} />
+                        </button>
+                        <span className={`text-xs font-semibold ${event.booking_enabled ? "text-emerald-600" : "text-muted-foreground"}`}>{updatingEventBookingId === event.id ? "Saving…" : event.booking_enabled ? "ON" : "OFF"}</span>
+                      </div>
+                      {event.status === "pending" && <div className="flex flex-wrap items-center justify-end gap-2">
+                        <Button size="sm" variant="outline" disabled={moderatingEventId === event.id} onClick={async () => { setModeratingEventId(event.id); try { const result = await moderateEventSubmission({ data: { id: event.id, email, identityToken: identityToken ?? undefined, decision: "reject" } }); setAdminEventSubmissions((items) => items.map((item) => item.id === event.id ? { ...item, status: "draft" } : item)); toast.success(result.message || "Event returned to draft."); setRefreshKey((key) => key + 1); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not reject this event."); } finally { setModeratingEventId(null); } }}>Reject</Button>
+                        <Button size="sm" disabled={moderatingEventId === event.id} onClick={async () => { setModeratingEventId(event.id); try { const result = await moderateEventSubmission({ data: { id: event.id, email, identityToken: identityToken ?? undefined, decision: "approve" } }); setAdminEventSubmissions((items) => items.map((item) => item.id === event.id ? { ...item, status: "publish" } : item)); toast.success(result.message || "Event approved and published."); setRefreshKey((key) => key + 1); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not approve this event."); } finally { setModeratingEventId(null); } }}>{moderatingEventId === event.id ? "Saving…" : "Approve & publish"}</Button>
+                      </div>}
                     </div>
                   </article>
                 ))}
