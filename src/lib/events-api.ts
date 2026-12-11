@@ -30,7 +30,7 @@ export type XploreEvent = {
   organizerName: string;
   categories: { id: number; name: string; slug: string }[];
   locations: { id: number; name: string; slug: string }[];
-  ticketTypes: { id: string; name: string; price: number; currency: string; quantity: number; salesStart: string; salesEnd: string; minPerOrder: number; maxPerOrder: number }[];
+  ticketTypes: { id: string; name: string; price: number; currency: string; quantity: number; salesStart: string; salesEnd: string; minPerOrder: number; maxPerOrder: number; description: string; fastFilling: boolean }[];
   ticketSalesEnabled: boolean;
 };
 
@@ -258,7 +258,7 @@ export type NewEventPayload = {
   organizer_phone: string;
   things_to_know: string;
   terms_and_conditions: string;
-  ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number }[];
+  ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
   cover_image_data?: string;
   cover_image_name?: string;
   gallery_images?: { data: string; name: string }[];
