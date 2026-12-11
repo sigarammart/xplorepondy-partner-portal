@@ -232,7 +232,7 @@ export const updateAdminEventBooking = createServerFn({ method: "POST" })
 export const updateAdminEventTypes = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), event_type_ids: z.array(z.number().int().positive()).max(30) }))
   .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; event_type_ids: number[]; event_types: string[]; message: string }>(
-    \`admin/events/\${data.id}/types\`, data.email, data.identityToken,
+    `admin/events/${data.id}/types`, data.email, data.identityToken,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), event_type_ids: data.event_type_ids }) },
   ));
 
