@@ -138,8 +138,12 @@ export const fetchXploreEvents = createServerFn({ method: "GET" })
 
 
 export type EventAccountItem = {
-  id: number; title?: string; slug?: string; status?: string; review_status?: string; url?: string; start_datetime?: string;
-  venue_name?: string; booking_count?: number; view_count?: number; site_view_count?: number; app_view_count?: number; reference?: string; event_id?: number; event_title?: string;
+  id: number; title?: string; slug?: string; status?: string; review_status?: string; url?: string; start_datetime?: string; end_datetime?: string;
+  description?: string; venue_name?: string; venue_address?: string; event_mode?: string; ticketing_mode?: string; capacity?: number;
+  organizer_name?: string; organizer_email?: string; organizer_phone?: string; things_to_know?: string; terms_and_conditions?: string;
+  cover_image?: string; gallery_images?: string[];
+  ticket_types?: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number }[];
+  booking_count?: number; view_count?: number; site_view_count?: number; app_view_count?: number; reference?: string; event_id?: number; event_title?: string;
   event_url?: string; ticket_type?: string; quantity?: number; created_at?: string;
   attendee_name?: string; customer_name?: string; attendee_email?: string; customer_email?: string;
   attendee_phone?: string; customer_phone?: string; payment_status?: string; payment_method?: string;
