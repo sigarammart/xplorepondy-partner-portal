@@ -10,14 +10,14 @@ import { useSession } from "@/store/session";
 
 export const Route = createFileRoute("/submit-event")({ component: SubmitEventPage });
 
-type TicketDraft = { name: string; price: string; quantity: string; min_per_order: string; max_per_order: string };
+type TicketDraft = { name: string; price: string; quantity: string; min_per_order: string; max_per_order: string; description: string; fast_filling: boolean };
 type FormDraft = {
   title: string; description: string; start_datetime: string; end_datetime: string;
   venue_name: string; venue_address: string; venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; capacity: string;
   organizer_name: string; organizer_email: string; organizer_phone: string; things_to_know: string; terms_and_conditions: string;
 };
-const blankTicket = (): TicketDraft => ({ name: "General", price: "0", quantity: "1", min_per_order: "1", max_per_order: "10" });
+const blankTicket = (): TicketDraft => ({ name: "General", price: "0", quantity: "1", min_per_order: "1", max_per_order: "10", description: "", fast_filling: false });
 const localDateTime = () => {
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
@@ -113,7 +113,7 @@ function SubmitEventPage() {
     setPlaceQuery("");
   }
 
-  function updateTicket(index: number, key: keyof TicketDraft, value: string) {
+  function updateTicket<K extends keyof TicketDraft>(index: number, key: K, value: TicketDraft[K]) {
     setTickets((current) => current.map((ticket, i) => i === index ? { ...ticket, [key]: value } : ticket));
   }
 
@@ -194,6 +194,7 @@ function SubmitEventPage() {
           quantity: Math.max(1, Number(ticket.quantity) || 1),
           min_per_order: Math.max(1, Number(ticket.min_per_order) || 1),
           max_per_order: Math.max(Math.max(1, Number(ticket.min_per_order) || 1), Number(ticket.max_per_order) || 10),
+          description: ticket.description.trim(), fast_filling: ticket.fast_filling,
         })),
         ...(coverImageData ? { cover_image_data: coverImageData, cover_image_name: coverFile?.name } : {}),
         ...(galleryImageData.length ? { gallery_images: galleryImageData } : {}),
@@ -290,6 +291,8 @@ function SubmitEventPage() {
                     <div><label className={labelClass}>Quantity offered *</label><input className={fieldClass} type="number" min={1} step={1} required value={ticket.quantity} onChange={(e) => updateTicket(index, "quantity", e.target.value)} /></div>
                     <div><label className={labelClass}>Minimum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.min_per_order} onChange={(e) => updateTicket(index, "min_per_order", e.target.value)} /></div>
                     <div><label className={labelClass}>Maximum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.max_per_order} onChange={(e) => updateTicket(index, "max_per_order", e.target.value)} /></div>
+                    <div className="sm:col-span-2"><label className={labelClass}>Ticket description / inclusions</label><textarea className={fieldClass} rows={3} maxLength={2000} value={ticket.description} onChange={(e) => updateTicket(index, "description", e.target.value)} placeholder={"Entry inclusions\nAccess details\nFood and drink information"} /></div>
+                    <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={ticket.fast_filling} onChange={(e) => updateTicket(index, "fast_filling", e.target.checked)} className="size-4 rounded border-input accent-primary" /> Show Fast Filling badge on this ticket</label>
                   </div>
                 </div>)}</div>
               </div>
