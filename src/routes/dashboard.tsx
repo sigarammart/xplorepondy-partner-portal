@@ -556,6 +556,7 @@ function ListingOwnerDashboardPage() {
   const [adminEventSubmissionsLoading, setAdminEventSubmissionsLoading] = useState(false);
   const [adminEventSubmissionsError, setAdminEventSubmissionsError] = useState("");
   const [moderatingEventId, setModeratingEventId] = useState<number | null>(null);
+  const [expandedAdminEventId, setExpandedAdminEventId] = useState<number | null>(null);
 
   const [events, setEvents] = useState<EventAccountItem[]>([]);
   const [experiences, setExperiences] = useState<ExperienceAccountItem[]>([]);
@@ -1206,6 +1207,29 @@ function ListingOwnerDashboardPage() {
                     </div>
                     <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><p><strong>Event date:</strong> {event.start_datetime || "Not specified"}{event.end_datetime ? ` – ${event.end_datetime}` : ""}</p><p><strong>Venue:</strong> {event.venue_name || "Not specified"}{event.venue_address ? ` · ${event.venue_address}` : ""}</p></div>
                     {event.description && <p className="mt-3 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}</p>}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                      <Button type="button" size="sm" variant="outline" onClick={() => setExpandedAdminEventId((current) => current === event.id ? null : event.id)}>
+                        {expandedAdminEventId === event.id ? <><ChevronUp className="mr-1 size-4" />Hide event details</> : <><ChevronDown className="mr-1 size-4" />View full event details</>}
+                      </Button>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {event.preview_url && <Button asChild size="sm" variant="outline"><a href={event.preview_url} target="_blank" rel="noreferrer">Preview draft <ExternalLink className="ml-1 size-3.5" /></a></Button>}
+                        {event.edit_url && <Button asChild size="sm" variant="outline"><a href={event.edit_url} target="_blank" rel="noreferrer">Edit in WordPress <ExternalLink className="ml-1 size-3.5" /></a></Button>}
+                      </div>
+                    </div>
+                    {expandedAdminEventId === event.id && (
+                      <div className="mt-3 space-y-5 rounded-xl border border-border/60 bg-background/70 p-4">
+                        {event.cover_image && <img src={event.cover_image} alt={event.title} className="max-h-80 w-full rounded-lg object-cover" />}
+                        <div><h4 className="mb-2 text-sm font-semibold">Full event description</h4><div className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim() || "No description provided."}</div></div>
+                        {event.gallery_images?.length > 0 && <div><h4 className="mb-2 text-sm font-semibold">Event gallery</h4><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{event.gallery_images.map((image, index) => <img key={image + index} src={image} alt={`${event.title} gallery ${index + 1}`} className="aspect-[4/3] w-full rounded-lg object-cover" />)}</div></div>}
+                        <div className="grid gap-4 text-sm sm:grid-cols-2">
+                          <div><h4 className="mb-2 font-semibold">Event information</h4><dl className="space-y-1 text-muted-foreground"><div><dt className="inline font-medium text-foreground">Mode: </dt><dd className="inline">{event.event_mode || "Not specified"}</dd></div><div><dt className="inline font-medium text-foreground">Ticketing: </dt><dd className="inline">{event.ticketing_mode || "Not specified"}</dd></div><div><dt className="inline font-medium text-foreground">Capacity: </dt><dd className="inline">{event.capacity || "Not specified"}</dd></div><div><dt className="inline font-medium text-foreground">Venue: </dt><dd className="inline">{event.venue_name || "Not specified"}{event.venue_address ? ` · ${event.venue_address}` : ""}</dd></div></dl></div>
+                          <div><h4 className="mb-2 font-semibold">Organizer details</h4><dl className="space-y-1 text-muted-foreground"><div><dt className="inline font-medium text-foreground">Name: </dt><dd className="inline">{event.organizer_name || "Not provided"}</dd></div><div><dt className="inline font-medium text-foreground">Email: </dt><dd className="inline">{event.organizer_email || "Not provided"}</dd></div><div><dt className="inline font-medium text-foreground">Phone: </dt><dd className="inline">{event.organizer_phone || "Not provided"}</dd></div></dl></div>
+                        </div>
+                        <div><h4 className="mb-2 text-sm font-semibold">Ticket types</h4>{event.ticket_types?.length ? <div className="overflow-x-auto rounded-lg border border-border/60"><table className="w-full text-left text-sm"><thead className="bg-muted/60"><tr><th className="p-2">Ticket</th><th className="p-2">Price</th><th className="p-2">Quantity</th><th className="p-2">Per order</th></tr></thead><tbody>{event.ticket_types.map((ticket, index) => <tr key={ticket.name + index} className="border-t border-border/50"><td className="p-2">{ticket.name}</td><td className="p-2">{ticket.price > 0 ? `₹${ticket.price.toLocaleString("en-IN")}` : "Free"}</td><td className="p-2">{ticket.quantity}</td><td className="p-2">{ticket.min_per_order}–{ticket.max_per_order}</td></tr>)}</tbody></table></div> : <p className="text-sm text-muted-foreground">No ticket types supplied.</p>}</div>
+                        {event.things_to_know && <div><h4 className="mb-2 text-sm font-semibold">Things to know</h4><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.things_to_know}</p></div>}
+                        {event.terms_and_conditions && <div><h4 className="mb-2 text-sm font-semibold">Terms & conditions</h4><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.terms_and_conditions}</p></div>}
+                      </div>
+                    )}
                     <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
                       {event.edit_url && <Button asChild size="sm" variant="outline"><a href={event.edit_url} target="_blank" rel="noreferrer">Review in WordPress <ExternalLink className="ml-1 size-3.5" /></a></Button>}
                       <Button size="sm" variant="outline" disabled={moderatingEventId === event.id} onClick={async () => { setModeratingEventId(event.id); try { const result = await moderateEventSubmission({ data: { id: event.id, email, identityToken: identityToken ?? undefined, decision: "reject" } }); setAdminEventSubmissions((items) => items.filter((item) => item.id !== event.id)); toast.success(result.message || "Event returned to draft."); setRefreshKey((key) => key + 1); } catch (reason) { toast.error(reason instanceof Error ? reason.message : "Could not reject this event."); } finally { setModeratingEventId(null); } }}>Reject</Button>
