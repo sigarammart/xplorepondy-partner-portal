@@ -339,7 +339,7 @@ export const submitEventFromApp = createServerFn({ method: "POST" })
 export type EditableTicket = { name: string; price: number; enquire: boolean; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean };
 export type EditableGalleryImage = { id: number; url: string; thumbnail: string; alt: string };
 export type EditableEvent = {
-  id: number; title: string; description: string; status: string;
+  id: number; title: string; description: string; status: string; published_status?: string; review_status?: string;
   start_datetime: string; end_datetime: string; venue_name: string; venue_address: string;
   venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external";
