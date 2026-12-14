@@ -247,7 +247,7 @@ function EditEventPage() {
     }
     if (tickets.some((ticket) => ticket.enquire) && !draft.organizer_phone.trim()) { setError("Add an organiser mobile number so visitors can call to enquire about ticket prices."); setStep(3); return; }
     const activeBookingSites = bookingSites.filter((site) => site.enabled);
-    if (activeBookingSites.some((site) => !site.name.trim() || !/^https?:\\/\\//i.test(site.url.trim()))) { setError("Enter a valid event URL for every selected booking site."); setStep(2); return; }
+    if (activeBookingSites.some((site) => !site.name.trim() || !(site.url.trim().startsWith("https://") || site.url.trim().startsWith("http://")))) { setError("Enter a valid event URL for every selected booking site."); setStep(2); return; }
     if (activeBookingSites.some((site) => site.custom && !site.logoFile && !site.logo_url)) { setError("Upload a logo for each custom booking site."); setStep(2); return; }
     if (activeBookingSites.some((site) => site.logoFile && site.logoFile.size > 1 * 1024 * 1024)) { setError("Each custom booking site logo must be 1 MB or smaller."); setStep(2); return; }
     if (galleryFiles.length > 8) { setError("Please choose no more than 8 gallery images."); setStep(1); return; }
