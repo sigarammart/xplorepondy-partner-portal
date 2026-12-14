@@ -315,6 +315,7 @@ const newEventSchema = z.object({
   ticket_types: z.array(z.object({
     name: z.string().trim().min(1).max(100),
     price: z.number().min(0).max(10000000),
+    enquire: z.boolean().optional().default(false),
     quantity: z.number().int().min(1).max(1000000),
     min_per_order: z.number().int().min(1).max(100),
     max_per_order: z.number().int().min(1).max(100),
