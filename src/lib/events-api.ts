@@ -159,6 +159,7 @@ export type AdminEventSubmission = {
   published_status?: string;
   review_status?: string;
   revision_type?: "new" | "update";
+  revision_available?: boolean;
   booking_enabled: boolean;
   author_name: string;
   author_email: string;
