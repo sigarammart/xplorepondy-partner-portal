@@ -11,6 +11,16 @@ import { PartnerEventEditLayout } from "@/components/partner-event-edit-layout";
 export const Route = createFileRoute("/my-events/$eventId/edit")({ component: EditEventPage });
 
 type TicketDraft = { name: string; price: string; enquire: boolean; quantity: string; min_per_order: string; max_per_order: string; description: string; fast_filling: boolean };
+type BookingSiteDraft = { id: string; name: string; url: string; logo_url: string; enabled: boolean; logoFile: File | null; custom: boolean };
+const BOOKING_SITE_PRESETS = [
+  { name: "BookMyShow", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/bookmyshow-logo.jpg" },
+  { name: "District", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/district-logo.jpg" },
+  { name: "SortmyScene", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/sory-my-scene-logo1.jpg" },
+  { name: "Ticketsque", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/Ticketsque-logo.jpg" },
+  { name: "Skillbox", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/skillbox-logo1.jpg" },
+];
+const blankBookingSites = (): BookingSiteDraft[] => BOOKING_SITE_PRESETS.map((site, index) => ({ id: `preset-${index}`, ...site, url: "", enabled: false, logoFile: null, custom: false }));
+
 type FormDraft = {
   title: string; description: string; start_datetime: string; end_datetime: string;
   venue_name: string; venue_address: string; venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
@@ -75,6 +85,7 @@ function EditEventPage() {
   const [placeLoading, setPlaceLoading] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<EventPlaceOption | null>(null);
   const [tickets, setTickets] = useState<TicketDraft[]>([blankTicket()]);
+  const [bookingSites, setBookingSites] = useState<BookingSiteDraft[]>(blankBookingSites);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
@@ -130,6 +141,15 @@ function EditEventPage() {
           name: ticket.name, price: String(ticket.price), enquire: ticket.enquire === true, quantity: String(ticket.quantity),
           min_per_order: String(ticket.min_per_order), max_per_order: String(ticket.max_per_order), description: ticket.description || "", fast_filling: ticket.fast_filling === true,
         })));
+        const savedBookingSites = result.booking_sites ?? [];
+        const presetSites = blankBookingSites().map((site) => {
+          const saved = savedBookingSites.find((item) => item.name.toLowerCase() === site.name.toLowerCase());
+          return saved ? { ...site, enabled: true, url: saved.url } : site;
+        });
+        const customSites = savedBookingSites.filter((item) => !BOOKING_SITE_PRESETS.some((preset) => preset.name.toLowerCase() === item.name.toLowerCase())).map((item, index) => ({
+          id: `custom-saved-${index}`, name: item.name, url: item.url, logo_url: item.logo_url, enabled: true, logoFile: null, custom: true,
+        }));
+        setBookingSites([...presetSites, ...customSites]);
         if (result.venue_listing_id) setSelectedPlace({ id: result.venue_listing_id, title: result.venue_name, address: result.venue_address, latitude: result.venue_latitude, longitude: result.venue_longitude, image: "" });
         setPlaceQuery(result.venue_name || "");
       })
@@ -183,6 +203,12 @@ function EditEventPage() {
     setPlaceQuery("");
   }
 
+  function updateBookingSite(id: string, patch: Partial<BookingSiteDraft>) {
+    setBookingSites((current) => current.map((site) => site.id === id ? { ...site, ...patch } : site));
+  }
+  function addCustomBookingSite() {
+    setBookingSites((current) => [...current, { id: `custom-${Date.now()}-${current.length}`, name: "", url: "", logo_url: "", enabled: true, logoFile: null, custom: true }]);
+  }
   function updateTicket<K extends keyof TicketDraft>(index: number, key: K, value: TicketDraft[K]) {
     setTickets((current) => current.map((ticket, i) => i === index ? { ...ticket, [key]: value } : ticket));
   }
@@ -220,6 +246,10 @@ function EditEventPage() {
       if (!validStep(target)) return;
     }
     if (tickets.some((ticket) => ticket.enquire) && !draft.organizer_phone.trim()) { setError("Add an organiser mobile number so visitors can call to enquire about ticket prices."); setStep(3); return; }
+    const activeBookingSites = bookingSites.filter((site) => site.enabled);
+    if (activeBookingSites.some((site) => !site.name.trim() || !/^https?:\\/\\//i.test(site.url.trim()))) { setError("Enter a valid event URL for every selected booking site."); setStep(2); return; }
+    if (activeBookingSites.some((site) => site.custom && !site.logoFile && !site.logo_url)) { setError("Upload a logo for each custom booking site."); setStep(2); return; }
+    if (activeBookingSites.some((site) => site.logoFile && site.logoFile.size > 1 * 1024 * 1024)) { setError("Each custom booking site logo must be 1 MB or smaller."); setStep(2); return; }
     if (galleryFiles.length > 8) { setError("Please choose no more than 8 gallery images."); setStep(1); return; }
     const images = [coverFile, ...galleryFiles].filter((file): file is File => Boolean(file));
     if (images.some((file) => file.size > 3 * 1024 * 1024)) {
@@ -236,6 +266,10 @@ function EditEventPage() {
     try {
       const coverImageData = coverFile ? await readImage(coverFile) : undefined;
       const galleryImageData = await Promise.all(galleryFiles.map(async (file) => ({ data: await readImage(file), name: file.name })));
+      const bookingSitePayload = await Promise.all(activeBookingSites.map(async (site) => ({
+        name: site.name.trim(), url: site.url.trim(), logo_url: site.logo_url,
+        ...(site.logoFile ? { logo_data: await readImage(site.logoFile), logo_name: site.logoFile.name } : {}),
+      })));
       const payload: NewEventPayload = {
         title: draft.title.trim(),
         description: draft.description.trim(),
@@ -256,6 +290,7 @@ function EditEventPage() {
         organizer_phone: draft.organizer_phone.trim(),
         things_to_know: draft.things_to_know,
         terms_and_conditions: draft.terms_and_conditions,
+        booking_sites: bookingSitePayload,
         ticket_types: tickets.map((ticket) => ({
           name: ticket.name.trim(),
           price: ticket.enquire ? 0 : Math.max(0, Number(ticket.price) || 0),
@@ -371,6 +406,25 @@ function EditEventPage() {
                   </div>
                 </div>)}</div>
                 <div className="mt-3 flex justify-start"><Button type="button" variant="outline" size="sm" disabled={tickets.length >= 20} onClick={() => setTickets((current) => [...current, { ...blankTicket(), name: "" }])}><Plus className="mr-1 size-4" /> Add ticket</Button></div>
+              </div>
+              <div className="border-t border-border pt-4">
+                <div><h3 className="font-semibold">External booking sites</h3><p className="mt-1 text-xs text-muted-foreground">Select the platforms where this event is listed. Each selected platform will appear as a logo link on the public event page.</p></div>
+                <div className="mt-3 space-y-3">
+                  {bookingSites.map((site) => <div key={site.id} className="rounded-xl border border-border p-3">
+                    <label className="flex items-center gap-3">
+                      <input type="checkbox" checked={site.enabled} onChange={(e) => updateBookingSite(site.id, { enabled: e.target.checked })} className="size-4 rounded border-input accent-primary" />
+                      {site.logo_url && <img src={site.logo_url} alt="" className="h-8 w-20 rounded object-contain" />}
+                      <span className="text-sm font-medium">{site.custom ? (site.name || "Custom booking site") : site.name}</span>
+                    </label>
+                    {site.enabled && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {site.custom && <div><label className={labelClass}>Booking site name *</label><input className={fieldClass} value={site.name} onChange={(e) => updateBookingSite(site.id, { name: e.target.value })} placeholder="Booking platform name" /></div>}
+                      <div className={site.custom ? "" : "sm:col-span-2"}><label className={labelClass}>Event page URL *</label><input className={fieldClass} type="url" required value={site.url} onChange={(e) => updateBookingSite(site.id, { url: e.target.value })} placeholder="https://..." /></div>
+                      {site.custom && <div><label className={labelClass}>Booking site logo *</label><input className={fieldClass} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => updateBookingSite(site.id, { logoFile: e.target.files?.[0] ?? null })} /><p className="mt-1 text-xs text-muted-foreground">{site.logoFile?.name || (site.logo_url ? "Existing logo retained" : "PNG, JPG or WebP · max 1 MB")}</p></div>}
+                      {site.custom && <div className="flex items-end"><Button type="button" variant="ghost" size="sm" onClick={() => setBookingSites((current) => current.filter((item) => item.id !== site.id))}><Trash2 className="mr-1 size-4" /> Remove site</Button></div>}
+                    </div>}
+                  </div>)}
+                </div>
+                <Button type="button" variant="outline" size="sm" className="mt-3" onClick={addCustomBookingSite}><Plus className="mr-1 size-4" /> Add booking site</Button>
               </div>
               <div className="flex flex-wrap justify-between gap-3"><Button type="button" variant="outline" onClick={() => setStep(1)}><ChevronLeft className="mr-2 size-4" /> Back</Button><Button type="button" onClick={() => { if (validStep(2)) setStep(3); }}>Next: Policies & organiser <ChevronRight className="ml-2 size-4" /></Button></div>
             </section>
