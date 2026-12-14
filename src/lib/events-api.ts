@@ -334,7 +334,7 @@ const newEventSchema = z.object({
 
 export const submitEventFromApp = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), event: newEventSchema }))
-  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; status: string; message: string }>(
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; status: string; message: string; booking_sites_saved?: number }>(
     "submit", data.email, data.identityToken,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), ...data.event }) },
   ));
