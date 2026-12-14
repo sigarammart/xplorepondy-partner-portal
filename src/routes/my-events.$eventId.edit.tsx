@@ -267,7 +267,7 @@ function EditEventPage() {
       const coverImageData = coverFile ? await readImage(coverFile) : undefined;
       const galleryImageData = await Promise.all(galleryFiles.map(async (file) => ({ data: await readImage(file), name: file.name })));
       const bookingSitePayload = await Promise.all(activeBookingSites.map(async (site) => ({
-        name: site.name.trim(), url: site.url.trim(), logo_url: site.logo_url,
+        name: site.name.trim(), url: site.url.trim(), ...(site.logo_url ? { logo_url: site.logo_url } : {}),
         ...(site.logoFile ? { logo_data: await readImage(site.logoFile), logo_name: site.logoFile.name } : {}),
       })));
       const payload: NewEventPayload = {
