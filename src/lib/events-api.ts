@@ -272,6 +272,7 @@ export type NewEventPayload = {
   things_to_know: string;
   terms_and_conditions: string;
   ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
+  booking_sites: { name: string; url: string; logo_url?: string; logo_data?: string; logo_name?: string }[];
   cover_image_data?: string;
   cover_image_name?: string;
   gallery_images?: { data: string; name: string }[];
