@@ -312,6 +312,7 @@ const newEventSchema = z.object({
   organizer_phone: z.string().max(40),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
+  booking_sites: z.array(z.object({ name: z.string().trim().min(1).max(100), url: z.string().url().max(2048), logo_url: z.string().url().max(2048).optional(), logo_data: z.string().max(1500000).optional(), logo_name: z.string().max(200).optional() })).max(10).optional().default([]),
   ticket_types: z.array(z.object({
     name: z.string().trim().min(1).max(100),
     price: z.number().min(0).max(10000000),
@@ -343,7 +344,7 @@ export type EditableEvent = {
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external";
   category_id: number; event_type_ids: number[]; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string;
   things_to_know: string; terms_and_conditions: string; cover_image: string;
-  gallery_images: EditableGalleryImage[]; ticket_types: EditableTicket[];
+  gallery_images: EditableGalleryImage[]; ticket_types: EditableTicket[]; booking_sites: { name: string; url: string; logo_url: string }[];
 };
 
 const eventEditFields = {
@@ -366,6 +367,7 @@ const eventEditFields = {
   organizer_phone: z.string().max(40),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
+  booking_sites: z.array(z.object({ name: z.string().trim().min(1).max(100), url: z.string().url().max(2048), logo_url: z.string().url().max(2048).optional(), logo_data: z.string().max(1500000).optional(), logo_name: z.string().max(200).optional() })).max(10).optional().default([]),
   ticket_types: z.array(z.object({ name: z.string().trim().min(1).max(100), price: z.number().min(0).max(10000000), enquire: z.boolean().optional().default(false), quantity: z.number().int().min(1).max(1000000), min_per_order: z.number().int().min(1).max(100), max_per_order: z.number().int().min(1).max(100), description: z.string().max(2000).optional().default(""), fast_filling: z.boolean().optional().default(false) })).min(1).max(20),
   cover_image_data: z.string().max(4200000).optional(),
   cover_image_name: z.string().max(200).optional(),
