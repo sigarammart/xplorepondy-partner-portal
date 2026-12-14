@@ -155,9 +155,14 @@ export function OwnerTicketScanner({ email, identityToken, cameraRequest = false
 }
 
 function isPendingAdminEventReview(event: AdminEventSubmission): boolean {
-  return event.status === "pending" ||
-    event.review_status === "pending_update" ||
+  if (event.status === "pending") return true;
+  if (event.review_status === "revision_missing" || event.revision_available === false) return false;
+  return event.review_status === "pending_update" ||
     (event.revision_type === "update" && event.published_status === "publish");
+}
+
+function getAdminEventApprovalCount(events: AdminEventSubmission[]): number {
+  return events.filter((event) => isPendingAdminEventReview(event) || event.review_status === "revision_missing").length;
 }
 
 function formatReservationId(id: number) {
@@ -1007,7 +1012,7 @@ function ListingOwnerDashboardPage() {
   const dashboardNav = [
     { key: "overview", label: "Overview", icon: ClipboardList, count: undefined, view: "menu" as const, bookingType: undefined, child: false },
     ...(isAdministrator ? [{ key: "admin-listings", label: "Admin: All Listings", icon: Settings2, count: adminListingsTotalCount || adminListings.length || undefined, view: "admin-listings" as const, bookingType: undefined, child: false }] : []),
-    ...(isAdministrator ? [{ key: "admin-events", label: "Event Approvals", icon: CalendarCheck, count: adminEventSubmissions.filter(isPendingAdminEventReview).length, view: "admin-events" as const, bookingType: undefined, child: false }] : []),
+    ...(isAdministrator ? [{ key: "admin-events", label: "Event Approvals", icon: CalendarCheck, count: getAdminEventApprovalCount(adminEventSubmissions), view: "admin-events" as const, bookingType: undefined, child: false }] : []),
     { key: "listings", label: "Listings", icon: Store, count: visibleOwnerListings.length || dashboard?.listings.length || 0, view: "listings" as const, bookingType: undefined, child: false },
     ...(hasClaimedListing ? [{ key: "statistics", label: "Statistics", icon: ChartNoAxesCombined, count: undefined, view: "statistics" as const, bookingType: undefined, child: false }] : []),
     { key: "status", label: "My Status", icon: Camera, count: undefined, view: "status" as const, bookingType: undefined, child: false },
@@ -1220,7 +1225,7 @@ function ListingOwnerDashboardPage() {
                 {adminEventSubmissionsLoading ? <p className="text-sm text-muted-foreground">Loading all events…</p> : adminEventSubmissions.length === 0 ? <div className="xp-partner-empty"><CalendarDays className="size-6" /><span>No events have been created yet.</span></div> : adminEventSubmissions.map((event) => (
                   <article key={event.id} className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{event.title}</h3><span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + (event.status === "pending" ? "bg-amber-500/10 text-amber-700" : event.status === "publish" ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground")}>{event.review_status === "pending_update" || (event.revision_type === "update" && isPendingAdminEventReview(event)) ? "Update awaiting approval" : event.status === "publish" ? "Published" : event.status === "pending" ? "Pending review" : event.status === "future" ? "Scheduled" : event.status === "private" ? "Private" : "Draft"}</span></div><p className="mt-1 text-xs text-muted-foreground">Submitted by {event.author_name || "Partner"}{event.author_email ? ` · ${event.author_email}` : ""}{event.created_at ? ` · ${formatDisplayDateTime(event.created_at)}` : ""}</p></div>
+                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{event.title}</h3><span className={"rounded-full px-2.5 py-1 text-xs font-semibold " + (event.status === "pending" ? "bg-amber-500/10 text-amber-700" : event.status === "publish" ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground")}>{event.review_status === "revision_missing" ? "Update needs resubmission" : event.review_status === "pending_update" || (event.revision_type === "update" && isPendingAdminEventReview(event)) ? "Update awaiting approval" : event.status === "publish" ? "Published" : event.status === "pending" ? "Pending review" : event.status === "future" ? "Scheduled" : event.status === "private" ? "Private" : "Draft"}</span></div><p className="mt-1 text-xs text-muted-foreground">Submitted by {event.author_name || "Partner"}{event.author_email ? ` · ${event.author_email}` : ""}{event.created_at ? ` · ${formatDisplayDateTime(event.created_at)}` : ""}</p></div>
                       <span className="text-xs text-muted-foreground">Event #{event.id}</span>
                     </div>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
