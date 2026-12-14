@@ -179,6 +179,7 @@ export type AdminEventSubmission = {
   ticket_types: { name: string; price: number; enquire: boolean; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
   event_types: string[];
   event_type_ids: number[];
+  booking_sites?: { name: string; url: string; logo_url: string }[];
   url: string;
   preview_url: string;
   edit_url: string;
