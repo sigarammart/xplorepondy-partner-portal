@@ -304,7 +304,7 @@ function EditEventPage() {
         ...(galleryImageData.length ? { gallery_images: galleryImageData } : {}),
       };
       const result = await updateMyEvent({ data: { id: eventIdNumber, email, identityToken: identityToken ?? undefined, event: payload } });
-      setSuccess(result.message);
+      setSuccess(`${result.message}${typeof result.booking_sites_saved === "number" ? ` Saved ${result.booking_sites_saved} external booking site${result.booking_sites_saved === 1 ? "" : "s"}.` : ""}`);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Your event could not be submitted. Please try again.");
