@@ -10,14 +10,14 @@ import { PartnerEventEditLayout } from "@/components/partner-event-edit-layout";
 
 export const Route = createFileRoute("/my-events/$eventId/edit")({ component: EditEventPage });
 
-type TicketDraft = { name: string; price: string; quantity: string; min_per_order: string; max_per_order: string; description: string; fast_filling: boolean };
+type TicketDraft = { name: string; price: string; enquire: boolean; quantity: string; min_per_order: string; max_per_order: string; description: string; fast_filling: boolean };
 type FormDraft = {
   title: string; description: string; start_datetime: string; end_datetime: string;
   venue_name: string; venue_address: string; venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; event_type_ids: number[]; capacity: string;
   organizer_name: string; organizer_email: string; organizer_phone: string; things_to_know: string; terms_and_conditions: string;
 };
-const blankTicket = (): TicketDraft => ({ name: "General", price: "0", quantity: "1", min_per_order: "1", max_per_order: "10", description: "", fast_filling: false });
+const blankTicket = (): TicketDraft => ({ name: "General", price: "0", enquire: false, quantity: "1", min_per_order: "1", max_per_order: "10", description: "", fast_filling: false });
 const localDateTime = () => {
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
@@ -127,7 +127,7 @@ function EditEventPage() {
           things_to_know: result.things_to_know || "", terms_and_conditions: result.terms_and_conditions || "",
         });
         setTickets((result.ticket_types?.length ? result.ticket_types : [blankTicket()]).map((ticket) => ({
-          name: ticket.name, price: String(ticket.price), quantity: String(ticket.quantity),
+          name: ticket.name, price: String(ticket.price), enquire: ticket.enquire === true, quantity: String(ticket.quantity),
           min_per_order: String(ticket.min_per_order), max_per_order: String(ticket.max_per_order), description: ticket.description || "", fast_filling: ticket.fast_filling === true,
         })));
         if (result.venue_listing_id) setSelectedPlace({ id: result.venue_listing_id, title: result.venue_name, address: result.venue_address, latitude: result.venue_latitude, longitude: result.venue_longitude, image: "" });
@@ -219,6 +219,7 @@ function EditEventPage() {
     for (const target of [1, 2, 3]) {
       if (!validStep(target)) return;
     }
+    if (tickets.some((ticket) => ticket.enquire) && !draft.organizer_phone.trim()) { setError("Add an organiser mobile number so visitors can call to enquire about ticket prices."); setStep(3); return; }
     if (galleryFiles.length > 8) { setError("Please choose no more than 8 gallery images."); setStep(1); return; }
     const images = [coverFile, ...galleryFiles].filter((file): file is File => Boolean(file));
     if (images.some((file) => file.size > 3 * 1024 * 1024)) {
@@ -257,7 +258,8 @@ function EditEventPage() {
         terms_and_conditions: draft.terms_and_conditions,
         ticket_types: tickets.map((ticket) => ({
           name: ticket.name.trim(),
-          price: Math.max(0, Number(ticket.price) || 0),
+          price: ticket.enquire ? 0 : Math.max(0, Number(ticket.price) || 0),
+          enquire: ticket.enquire,
           quantity: Math.max(1, Number(ticket.quantity) || 1),
           min_per_order: Math.max(1, Number(ticket.min_per_order) || 1),
           max_per_order: Math.max(Math.max(1, Number(ticket.min_per_order) || 1), Number(ticket.max_per_order) || 10),
@@ -359,7 +361,8 @@ function EditEventPage() {
                   <div className="mb-3 flex items-center justify-between"><span className="text-sm font-semibold">Ticket type {index + 1}</span><Button type="button" variant="ghost" size="sm" disabled={tickets.length === 1} onClick={() => setTickets((current) => current.filter((_, i) => i !== index))}><Trash2 className="mr-1 size-3.5" /> Remove</Button></div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div><label className={labelClass}>Ticket name *</label><input className={fieldClass} required maxLength={100} value={ticket.name} onChange={(e) => updateTicket(index, "name", e.target.value)} /></div>
-                    <div><label className={labelClass}>Price (INR ₹)</label><input className={fieldClass} type="number" min={0} step="0.01" required value={ticket.price} onChange={(e) => updateTicket(index, "price", e.target.value)} /></div>
+                    <div><label className={labelClass}>Price (INR ₹)</label><input className={fieldClass} type="number" min={0} step="0.01" required={!ticket.enquire} disabled={ticket.enquire} value={ticket.enquire ? "" : ticket.price} placeholder={ticket.enquire ? "Price on enquiry" : "Enter ticket price"} onChange={(e) => updateTicket(index, "price", e.target.value)} /></div>
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ticket.enquire} onChange={(e) => updateTicket(index, "enquire", e.target.checked)} className="size-4 rounded border-input accent-primary" /> Price not disclosed — show Enquire / Call</label>
                     <div><label className={labelClass}>Quantity offered *</label><input className={fieldClass} type="number" min={1} step={1} required value={ticket.quantity} onChange={(e) => updateTicket(index, "quantity", e.target.value)} /></div>
                     <div><label className={labelClass}>Minimum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.min_per_order} onChange={(e) => updateTicket(index, "min_per_order", e.target.value)} /></div>
                     <div><label className={labelClass}>Maximum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.max_per_order} onChange={(e) => updateTicket(index, "max_per_order", e.target.value)} /></div>
