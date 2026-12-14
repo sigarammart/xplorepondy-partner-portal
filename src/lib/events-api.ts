@@ -30,7 +30,7 @@ export type XploreEvent = {
   organizerName: string;
   categories: { id: number; name: string; slug: string }[];
   locations: { id: number; name: string; slug: string }[];
-  ticketTypes: { id: string; name: string; price: number; currency: string; quantity: number; salesStart: string; salesEnd: string; minPerOrder: number; maxPerOrder: number; description: string; fastFilling: boolean }[];
+  ticketTypes: { id: string; name: string; price: number; enquire: boolean; currency: string; quantity: number; salesStart: string; salesEnd: string; minPerOrder: number; maxPerOrder: number; description: string; fastFilling: boolean }[];
   ticketSalesEnabled: boolean;
 };
 
@@ -56,6 +56,7 @@ function normalizeEvent(raw: Record<string, unknown>): XploreEvent {
       id: asText(ticket.id),
       name: asText(ticket.name),
       price: Number(ticket.price ?? 0),
+      enquire: ticket.enquire === true || ticket.enquire === 1 || ticket.enquire === "1",
       currency: asText(ticket.currency) || "INR",
       quantity: Number(ticket.quantity ?? 0),
       salesStart: asText(ticket.sales_start),
@@ -144,7 +145,7 @@ export type EventAccountItem = {
   description?: string; venue_name?: string; venue_address?: string; event_mode?: string; ticketing_mode?: string; capacity?: number;
   organizer_name?: string; organizer_email?: string; organizer_phone?: string; things_to_know?: string; terms_and_conditions?: string;
   cover_image?: string; gallery_images?: string[];
-  ticket_types?: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number }[];
+  ticket_types?: { name: string; price: number; enquire?: boolean; quantity: number; min_per_order: number; max_per_order: number }[];
   booking_count?: number; view_count?: number; site_view_count?: number; app_view_count?: number; reference?: string; event_id?: number; event_title?: string;
   event_url?: string; ticket_type?: string; quantity?: number; created_at?: string;
   attendee_name?: string; customer_name?: string; attendee_email?: string; customer_email?: string;
@@ -173,7 +174,7 @@ export type AdminEventSubmission = {
   terms_and_conditions: string;
   cover_image: string;
   gallery_images: string[];
-  ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
+  ticket_types: { name: string; price: number; enquire: boolean; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
   event_types: string[];
   event_type_ids: number[];
   url: string;
@@ -332,7 +333,7 @@ export const submitEventFromApp = createServerFn({ method: "POST" })
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), ...data.event }) },
   ));
 
-export type EditableTicket = { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean };
+export type EditableTicket = { name: string; price: number; enquire: boolean; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean };
 export type EditableGalleryImage = { id: number; url: string; thumbnail: string; alt: string };
 export type EditableEvent = {
   id: number; title: string; description: string; status: string;
@@ -364,7 +365,7 @@ const eventEditFields = {
   organizer_phone: z.string().max(40),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
-  ticket_types: z.array(z.object({ name: z.string().trim().min(1).max(100), price: z.number().min(0).max(10000000), quantity: z.number().int().min(1).max(1000000), min_per_order: z.number().int().min(1).max(100), max_per_order: z.number().int().min(1).max(100), description: z.string().max(2000).optional().default(""), fast_filling: z.boolean().optional().default(false) })).min(1).max(20),
+  ticket_types: z.array(z.object({ name: z.string().trim().min(1).max(100), price: z.number().min(0).max(10000000), enquire: z.boolean().optional().default(false), quantity: z.number().int().min(1).max(1000000), min_per_order: z.number().int().min(1).max(100), max_per_order: z.number().int().min(1).max(100), description: z.string().max(2000).optional().default(""), fast_filling: z.boolean().optional().default(false) })).min(1).max(20),
   cover_image_data: z.string().max(4200000).optional(),
   cover_image_name: z.string().max(200).optional(),
   gallery_images: z.array(z.object({ data: z.string().max(4200000), name: z.string().max(200) })).max(8).optional(),
