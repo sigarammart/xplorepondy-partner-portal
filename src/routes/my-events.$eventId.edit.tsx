@@ -370,6 +370,7 @@ function EditEventPage() {
                     <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={ticket.fast_filling} onChange={(e) => updateTicket(index, "fast_filling", e.target.checked)} className="size-4 rounded border-input accent-primary" /> Show Fast Filling badge on this ticket</label>
                   </div>
                 </div>)}</div>
+                <div className="mt-3 flex justify-start"><Button type="button" variant="outline" size="sm" disabled={tickets.length >= 20} onClick={() => setTickets((current) => [...current, { ...blankTicket(), name: "" }])}><Plus className="mr-1 size-4" /> Add ticket</Button></div>
               </div>
               <div className="flex flex-wrap justify-between gap-3"><Button type="button" variant="outline" onClick={() => setStep(1)}><ChevronLeft className="mr-2 size-4" /> Back</Button><Button type="button" onClick={() => { if (validStep(2)) setStep(3); }}>Next: Policies & organiser <ChevronRight className="ml-2 size-4" /></Button></div>
             </section>
