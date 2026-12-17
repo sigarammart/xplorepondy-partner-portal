@@ -495,7 +495,7 @@ export const fetchAdminStatisticsListings = createServerFn({ method: "GET" })
     const { email, identityToken, page, perPage, search } = data;
     const searchParam = search?.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
     const payload = await ownerRequest(
-      `/wp-json/xplore/v1/admin/listings?page=${page}&per_page=${perPage}${searchParam}`,
+      `/wp-json/xplore/v1/admin/listings?page=${page}&per_page=${perPage}&sort=stable${searchParam}`,
       "GET",
       undefined,
       { email, identityToken },
