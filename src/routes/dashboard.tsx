@@ -806,14 +806,14 @@ function ListingOwnerDashboardPage() {
       const pageSize = 100;
       const fetchPage = async (page: number) => {
         let lastError: unknown;
-        for (let attempt = 0; attempt < 3; attempt += 1) {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
           try {
             return await fetchAdminStatisticsListings({
               data: { email, ...(identityToken ? { identityToken } : {}), page, perPage: pageSize },
             }) as { items?: typeof adminAllListings; total_pages?: number; total?: number };
           } catch (error) {
             lastError = error;
-            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+            if (attempt < 1) await new Promise((resolve) => setTimeout(resolve, 900));
           }
         }
         throw new Error(`Could not load statistics listing page ${page}: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
@@ -824,9 +824,9 @@ function ListingOwnerDashboardPage() {
       const totalPages = Math.max(1, Number(first.total_pages) || Math.ceil(totalCount / pageSize));
       const allItems = [...(first.items ?? [])];
 
-      // The statistics endpoint is deliberately lightweight, so a modest
-      // concurrency of four avoids serial pagination without overloading WP.
-      const pageConcurrency = 4;
+      // Keep request pressure low: statistics is a background analytics view,
+      // not a latency-sensitive workflow. Two concurrent pages are sufficient.
+      const pageConcurrency = 2;
       for (let pageStart = 2; pageStart <= totalPages; pageStart += pageConcurrency) {
         const pages = Array.from(
           { length: Math.min(pageConcurrency, totalPages - pageStart + 1) },
