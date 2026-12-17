@@ -794,7 +794,7 @@ function ListingOwnerDashboardPage() {
     // their own paginated/owner data. The full directory is only required by
     // Statistics, so load it when that view is actually opened.
     if (!loggedIn || !isAdministrator || !email || view !== "statistics") return;
-    if (adminAllListingsLoaded || adminAllListingsLoading) return;
+    if (adminAllListingsLoaded) return;
 
     let cancelled = false;
     setAdminAllListingsLoading(true);
@@ -859,7 +859,7 @@ function ListingOwnerDashboardPage() {
       if (!cancelled) setAdminAllListingsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [loggedIn, isAdministrator, email, identityToken, view, adminAllListingsLoaded, adminAllListingsLoading, refreshKey]);
+  }, [loggedIn, isAdministrator, email, identityToken, view, adminAllListingsLoaded, refreshKey]);
 
   useEffect(() => {
     if (!email) {
