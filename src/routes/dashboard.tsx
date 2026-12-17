@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { checkInOwnerTableReservationTicket, fetchTableReservationOwnerDashboard, fetchWpOwnerExperienceBookingRequests, updateWpOwnerExperienceBookingRequestStatus, updateTableReservationOwnerStatus, type ExperienceBookingRequest, type TableReservationOwnerDashboard } from "@/lib/wp-api";
-import { assignAdminListing, fetchAdminListings, fetchOwnerListings } from "@/lib/owner-listings";
+import { assignAdminListing, fetchAdminListings, fetchAdminStatisticsListings, fetchOwnerListings } from "@/lib/owner-listings";
 import { useAppLoggedIn } from "@/lib/app-session";
 import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventSubmissions, fetchEventTypes, moderateEventSubmission, updateAdminEventBooking, updateAdminEventTypes, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem, type EventTypeOption } from "@/lib/events-api";
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
@@ -800,43 +800,53 @@ function ListingOwnerDashboardPage() {
     setAdminAllListingsLoading(true);
     setAdminAllListingsError("");
     void (async () => {
-      // Statistics needs the full directory, unlike Admin: All Listings,
-      // which remains independently paginated at 10 rows per page.
-      const pageSize = 50;
-      const first = await fetchAdminListings({
-        data: { email, ...(identityToken ? { identityToken } : {}), page: 1, perPage: pageSize },
-      }) as { items?: typeof adminAllListings; total_pages?: number; total?: number };
+      // Statistics uses a dedicated lightweight endpoint. It returns the
+      // counters needed by analytics without the reservation-settings and
+      // canonical-counter enrichment performed by the admin management loader.
+      const pageSize = 100;
+      const fetchPage = async (page: number) => {
+        let lastError: unknown;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            return await fetchAdminStatisticsListings({
+              data: { email, ...(identityToken ? { identityToken } : {}), page, perPage: pageSize },
+            }) as { items?: typeof adminAllListings; total_pages?: number; total?: number };
+          } catch (error) {
+            lastError = error;
+            if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+          }
+        }
+        throw new Error(`Could not load statistics listing page ${page}: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
+      };
+
+      const first = await fetchPage(1);
       const totalCount = Number(first.total) || (first.items ?? []).length;
       const totalPages = Math.max(1, Number(first.total_pages) || Math.ceil(totalCount / pageSize));
       const allItems = [...(first.items ?? [])];
 
-      // Keep concurrency low because each page also resolves canonical view
-      // counters and reservation flags.
-      const pageConcurrency = 2;
+      // The statistics endpoint is deliberately lightweight, so a modest
+      // concurrency of four avoids serial pagination without overloading WP.
+      const pageConcurrency = 4;
       for (let pageStart = 2; pageStart <= totalPages; pageStart += pageConcurrency) {
         const pages = Array.from(
           { length: Math.min(pageConcurrency, totalPages - pageStart + 1) },
           (_, index) => pageStart + index,
         );
-        const responses = await Promise.all(pages.map(async (page) => {
-          let lastError: unknown;
-          for (let attempt = 0; attempt < 3; attempt += 1) {
-            try {
-              return await fetchAdminListings({
-                data: { email, ...(identityToken ? { identityToken } : {}), page, perPage: pageSize },
-              }) as { items?: typeof adminAllListings };
-            } catch (error) {
-              lastError = error;
-              if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
-            }
-          }
-          throw new Error(`Could not load administrator directory page ${page}/${totalPages}: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
-        }));
+        const responses = await Promise.all(pages.map(fetchPage));
         if (cancelled) return;
         for (const response of responses) allItems.push(...(response.items ?? []));
       }
       if (cancelled) return;
-      setAdminAllListings(allItems);
+
+      // Guard against duplicate rows if the upstream directory changes while
+      // pagination is in progress. Never mark a partial directory as complete.
+      const uniqueItems = [...new Map(allItems
+        .filter((item) => Number.isSafeInteger(Number(item.id)) && Number(item.id) > 0)
+        .map((item) => [Number(item.id), item])).values()];
+      if (uniqueItems.length < totalCount) {
+        throw new Error(`Statistics loaded ${uniqueItems.length} of ${totalCount} listings. Please refresh to retry the missing records.`);
+      }
+      setAdminAllListings(uniqueItems);
       setAdminAllListingsLoaded(true);
     })().catch((reason) => {
       if (!cancelled) {
@@ -1204,7 +1214,7 @@ function ListingOwnerDashboardPage() {
           <main className="xp-partner-main">
             <div className="xp-partner-page-heading">
               <div><div className="xp-partner-eyebrow">PARTNER WORKSPACE</div><h1>{activeView === "overview" ? "Welcome back" : activeView === "admin-listings" ? "Administrator — All Listings" : activeView === "admin-claims" ? "Listing Claims" : activeView === "admin-events" ? "Event Approvals" : activeView === "listings" ? "My Listings" : activeView === "statistics" ? "Statistics" : activeView === "status" ? "My Status" : activeView === "rentals" ? "Rental Vehicles" : activeView === "ads" ? "XP Ads" : activeView === "events" ? "Events" : activeView === "experiences" ? "Experiences" : activeView === "bookings" ? "Bookings & Reservations" : "Notifications"}</h1><p>{email ? `Signed in as ${email}` : "Manage your business across Xplore Pondy."}</p></div>
-              <div className="xp-partner-page-actions"><span className="xp-partner-date">{new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span><Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setRefreshing(true); setRefreshKey((key) => key + 1); toast.success("Refreshing dashboard data…"); window.setTimeout(() => setRefreshing(false), 900); }}><LoaderCircle className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh data"}</Button></div>
+              <div className="xp-partner-page-actions"><span className="xp-partner-date">{new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span><Button variant="outline" size="sm" disabled={refreshing} onClick={() => { setRefreshing(true); if (view === "statistics" && isAdministrator) { setAdminAllListings([]); setAdminAllListingsLoaded(false); setAdminAllListingsError(""); } setRefreshKey((key) => key + 1); toast.success("Refreshing dashboard data…"); window.setTimeout(() => setRefreshing(false), 900); }}><LoaderCircle className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />{refreshing ? "Refreshing…" : "Refresh data"}</Button></div>
             </div>
 
             {isAdministrator && (view === "admin-listings" || view === "admin-claims" || view === "admin-events") && (
