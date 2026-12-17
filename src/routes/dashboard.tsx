@@ -1525,13 +1525,17 @@ function ListingOwnerDashboardPage() {
               }).join("; ");
               const totalSiteViews = selectedListings.reduce((sum, item) => sum + (item.siteViewCount ?? 0), 0);
               const totalAppViews = selectedListings.reduce((sum, item) => sum + (item.appViewCount ?? 0), 0);
-              const rangeDays = statisticsTimeRange === "today" ? 1 : statisticsTimeRange === "7" ? 7 : statisticsTimeRange === "30" ? 30 : statisticsTimeRange === "90" ? 90 : statisticsTimeRange === "year" ? 365 : 0;
+              const rangeDays = statisticsTimeRange === "today" || statisticsTimeRange === "yesterday" ? 1 : statisticsTimeRange === "7" ? 7 : statisticsTimeRange === "30" ? 30 : statisticsTimeRange === "90" ? 90 : statisticsTimeRange === "year" ? 365 : 0;
               const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
               const rangeStart = new Date();
               rangeStart.setHours(0, 0, 0, 0);
-              if (rangeDays > 0) rangeStart.setDate(rangeStart.getDate() - (rangeDays - 1));
+              if (statisticsTimeRange === "yesterday") rangeStart.setDate(rangeStart.getDate() - 1);
+              else if (rangeDays > 0) rangeStart.setDate(rangeStart.getDate() - (rangeDays - 1));
+              const rangeEnd = new Date();
+              rangeEnd.setHours(0, 0, 0, 0);
+              if (statisticsTimeRange === "yesterday") rangeEnd.setDate(rangeEnd.getDate() - 1);
               const rangeStartKey = dateKey(rangeStart);
-              const rangeEndKey = dateKey(new Date());
+              const rangeEndKey = dateKey(rangeEnd);
               const getListingRangeViews = (item: typeof selectedListings[number]) => {
                 const id = Number(item.wpId ?? item.id);
                 const daily = dailyListingStats[id]?.daily_app_views ?? {};
@@ -1566,6 +1570,7 @@ function ListingOwnerDashboardPage() {
                       <label htmlFor="statistics-time-range">Time Range</label>
                       <select id="statistics-time-range" aria-label="Filter statistics by time range" value={statisticsTimeRange} onChange={(event) => setStatisticsTimeRange(event.target.value)} className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm font-normal">
                         <option value="today">Today</option>
+                        <option value="yesterday">Yesterday</option>
                         <option value="7">Last 7 Days</option>
                         <option value="30">Last 30 Days</option>
                         <option value="90">Last 90 Days</option>
