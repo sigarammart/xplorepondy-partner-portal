@@ -1558,7 +1558,7 @@ function ListingOwnerDashboardPage() {
               return <div className="mt-5 space-y-5">
                 <section className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div><div className="xp-partner-eyebrow">PERFORMANCE OVERVIEW</div><h2 className="mt-1 text-xl font-bold">Content statistics</h2><p className="mt-1 text-sm text-muted-foreground">Cumulative detail-page views across your Xplore Pondy content.</p></div>{isAdministrator && adminAllListingsError && <p role="alert" className="mt-2 text-sm text-destructive">Could not load all 932-directory statistics: {adminAllListingsError}. Displayed figures may reflect only the currently loaded admin page.</p>}
+                    <div><div className="xp-partner-eyebrow">PERFORMANCE OVERVIEW</div><h2 className="mt-1 text-xl font-bold">Content statistics</h2><p className="mt-1 text-sm text-muted-foreground">Cumulative detail-page views across your Xplore Pondy content.</p></div>{isAdministrator && adminAllListingsError && <p role="alert" className="mt-2 text-sm text-destructive">Could not load the complete administrator listing directory: {adminAllListingsError}. Displayed figures may be incomplete.</p>}
                     <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">All-time totals</span>
                   </div>
                   <div className="mt-4 flex flex-wrap items-end gap-4 rounded-xl bg-muted/40 p-3">
