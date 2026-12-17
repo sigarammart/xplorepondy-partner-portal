@@ -480,6 +480,41 @@ export const searchAdminListings = createServerFn({ method: "GET" })
     };
   });
 
+/**
+ * Lightweight directory loader for administrator analytics.
+ *
+ * Unlike fetchAdminListings (used by listing management), this intentionally
+ * skips canonical-counter enrichment and reservation-settings lookups. The
+ * admin listings endpoint already returns the website/app counters needed by
+ * Statistics, so analytics can page through the directory without triggering
+ * two additional WordPress requests for every page.
+ */
+export const fetchAdminStatisticsListings = createServerFn({ method: "GET" })
+  .validator(adminListingsSchema)
+  .handler(async ({ data }) => {
+    const { email, identityToken, page, perPage, search } = data;
+    const searchParam = search?.trim() ? `&search=${encodeURIComponent(search.trim())}` : "";
+    const payload = await ownerRequest(
+      `/wp-json/xplore/v1/admin/listings?page=${page}&per_page=${perPage}${searchParam}`,
+      "GET",
+      undefined,
+      { email, identityToken },
+    ) as { items?: Array<Record<string, unknown>>; [key: string]: unknown };
+
+    return {
+      ...payload,
+      items: Array.isArray(payload.items) ? payload.items.map((item) => ({
+        ...item,
+        id: Number(item.id),
+        title: String(item.title ?? ""),
+        slug: String(item.slug ?? ""),
+        url: String(item.url ?? ""),
+        site_view_count: Math.max(0, Number(item.site_view_count ?? 0) || 0),
+        app_view_count: Math.max(0, Number(item.app_view_count ?? 0) || 0),
+      })) : [],
+    };
+  });
+
 export const fetchAdminListings = createServerFn({ method: "GET" })
   .validator(adminListingsSchema)
   .handler(async ({ data }) => {
