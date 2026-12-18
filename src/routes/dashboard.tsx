@@ -10,7 +10,7 @@ import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, upda
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
-import { fetchListingClaimNotifications, fetchOwnerListingClaimNotifications, markOwnerListingClaimNotificationRead, fetchTableReservationNotifications, fetchWpDailyListingViewStats, type DailyListingViewStats, type ListingClaimNotification, type ListingClaimOwnerNotification, type TableReservationNotification } from "@/lib/wp-api";
+import { fetchListingClaimNotifications, fetchOwnerListingClaimNotifications, markListingClaimNotificationRead, markOwnerListingClaimNotificationRead, markTableReservationNotificationsRead, fetchTableReservationNotifications, fetchWpDailyListingViewStats, type DailyListingViewStats, type ListingClaimNotification, type ListingClaimOwnerNotification, type TableReservationNotification } from "@/lib/wp-api";
 import { fetchEventInbox, type EventInboxItem } from "@/lib/events-api";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -1047,12 +1047,32 @@ function ListingOwnerDashboardPage() {
     { key: "notifications", label: "Notifications", icon: Bell, count: unreadNotifications, view: "notifications" as const, bookingType: undefined, child: false },
   ];
 
-  async function markOwnerClaimNotificationRead(claimId: number) {
+  async function markPartnerNotificationRead(key: string) {
+    const now = new Date().toISOString();
     try {
-      await markOwnerListingClaimNotificationRead({ data: { email, identityToken: identityToken ?? undefined, claimId } });
-      setOwnerClaimNotifications((current) => current.map((claim) => claim.id === claimId ? { ...claim, read_at: new Date().toISOString() } : claim));
+      const ownerClaim = key.match(/^owner-claim-(\d+)$/);
+      const adminClaim = key.match(/^claim-(\d+)$/);
+      const event = key.match(/^event-(\d+)$/);
+      const table = key.match(/^notice-(\d+)$/);
+      if (ownerClaim) {
+        const claimId = Number(ownerClaim[1]);
+        await markOwnerListingClaimNotificationRead({ data: { email, identityToken: identityToken ?? undefined, claimId } });
+        setOwnerClaimNotifications((current) => current.map((item) => item.id === claimId ? { ...item, read_at: now } : item));
+      } else if (adminClaim) {
+        const claimId = Number(adminClaim[1]);
+        await markListingClaimNotificationRead({ data: { email, identityToken: identityToken ?? undefined, claimId } });
+        setAdminClaimNotifications((current) => current.map((item) => item.id === claimId ? { ...item, read_at: now } : item));
+      } else if (event) {
+        const id = Number(event[1]);
+        await markEventInboxRead({ data: { email, identityToken: identityToken ?? undefined, ids: [id] } });
+        setOwnerEventNotifications((current) => current.map((item) => item.id === id ? { ...item, read_at: now } : item));
+      } else if (table) {
+        const id = Number(table[1]);
+        await markTableReservationNotificationsRead({ data: { email, identityToken: identityToken ?? undefined, ids: [id] } });
+        setOwnerNotifications((current) => current.map((item) => item.id === id ? { ...item, read_at: now } : item));
+      }
     } catch (reason) {
-      toast.error(reason instanceof Error ? reason.message : "Could not mark the claim update as read.");
+      toast.error(reason instanceof Error ? reason.message : "Could not mark this notification as read.");
     }
   }
 
@@ -1463,7 +1483,7 @@ function ListingOwnerDashboardPage() {
                   <article className="xp-partner-panel">
                     <div className="xp-partner-panel-header"><div><h2>Latest notifications</h2><p>Updates from your partner account</p></div><Link to="/dashboard" search={{ view: "notifications" }} className="xp-partner-text-link">View inbox <ArrowLeft className="size-3.5 rotate-180" /></Link></div>
                     {ownerNotificationsLoading ? <div className="xp-partner-empty"><LoaderCircle className="size-5 animate-spin" />Loading notifications…</div> : ownerNotificationsError ? <p role="alert" className="xp-partner-error">{ownerNotificationsError}</p> : totalNotifications === 0 ? <div className="xp-partner-empty"><Bell className="size-5" /><span>You’re all caught up. New booking alerts will appear here.</span></div> : <div className="xp-partner-notice-list">
-                      {[...ownerClaimNotifications.map((item) => ({ key: `owner-claim-${item.id}`, title: item.status === "approved" ? "Listing claim approved" : "Listing claim rejected", body: `Your claim for ${item.listing_title} was ${item.status}.`, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } })), ...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "events" as const, bookingId: Number(item.booking_id) || undefined } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } }))].slice(0, 4).map((item) => <Link key={item.key} to="/dashboard" search={item.target} onClick={() => { const match = item.key.match(/^owner-claim-(\d+)$/); if (match && item.unread) void markOwnerClaimNotificationRead(Number(match[1])); }} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}
+                      {[...ownerClaimNotifications.map((item) => ({ key: `owner-claim-${item.id}`, title: item.status === "approved" ? "Listing claim approved" : "Listing claim rejected", body: `Your claim for ${item.listing_title} was ${item.status}.`, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } })), ...adminClaimNotifications.map((item) => ({ key: `claim-${item.id}`, title: "New listing claim", body: `${item.listing_title} · ${item.first_name} ${item.last_name}`.trim(), date: item.created_at, unread: !item.read_at, target: { view: "admin-claims" as const } })), ...ownerEventNotifications.map((item) => ({ key: `event-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "bookings" as const, bookingType: "events" as const, bookingId: Number(item.booking_id) || undefined } })), ...ownerNotifications.map((item) => ({ key: `notice-${item.id}`, title: item.title, body: item.body, date: item.created_at, unread: !item.read_at, target: { view: "notifications" as const } }))].slice(0, 4).map((item) => <Link key={item.key} to="/dashboard" search={item.target} onClick={() => { if (item.unread) void markPartnerNotificationRead(item.key); }} className="xp-partner-notice"><span className={`xp-partner-notice-icon ${item.unread ? "unread" : ""}`}><Bell className="size-4" /></span><span className="min-w-0 flex-1"><strong>{item.title}</strong><span>{item.body}</span><small>{formatDisplayDateTime(item.date)}</small></span>{item.unread && <i aria-label="Unread" />}</Link>)}
                     </div>}
                   </article>
 
