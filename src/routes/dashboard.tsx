@@ -11,7 +11,7 @@ import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccoun
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
 import { fetchListingClaimNotifications, fetchOwnerListingClaimNotifications, markListingClaimNotificationRead, markOwnerListingClaimNotificationRead, markTableReservationNotificationsRead, fetchTableReservationNotifications, fetchWpDailyListingViewStats, type DailyListingViewStats, type ListingClaimNotification, type ListingClaimOwnerNotification, type TableReservationNotification } from "@/lib/wp-api";
-import { fetchEventInbox, type EventInboxItem } from "@/lib/events-api";
+import { fetchEventInbox, markEventInboxRead, type EventInboxItem } from "@/lib/events-api";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HeaderAuth } from "@/components/header-auth";
