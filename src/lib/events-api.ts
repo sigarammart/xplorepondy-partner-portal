@@ -415,11 +415,20 @@ export const fetchMyEventBookings = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: EventAccountItem[] }>("bookings", data.email, data.identityToken));
 
+export type AdminEventBookingItem = EventOwnerBookingItem & {
+  order_total?: string; payment_method?: string; payment_status_label?: string; order_id?: number;
+  payment_status?: string; customer_phone?: string;
+};
+
 export type EventOwnerBookingItem = {
   id: number; reference?: string; event_id?: number; event_title?: string; event_slug?: string; event_url?: string;
   start_datetime?: string; venue_name?: string; customer_name?: string; customer_email?: string;
   ticket_type?: string; quantity?: number; status?: string; payment_status?: string; checked_in?: boolean; checked_in_at?: string; created_at?: string;
 };
+
+export const fetchAdminEventBookings = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: AdminEventBookingItem[]; total: number }>("admin/bookings", data.email, data.identityToken));
 
 export const fetchMyOwnedEventBookings = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
