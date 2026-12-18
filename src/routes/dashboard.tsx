@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { checkInOwnerTableReservationTicket, fetchTableReservationOwnerDashboard, fetchWpOwnerExperienceBookingRequests, updateWpOwnerExperienceBookingRequestStatus, updateTableReservationOwnerStatus, type ExperienceBookingRequest, type TableReservationOwnerDashboard } from "@/lib/wp-api";
 import { assignAdminListing, fetchAdminListings, fetchAdminStatisticsListings, fetchOwnerListings } from "@/lib/owner-listings";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventSubmissions, fetchEventTypes, moderateEventSubmission, updateAdminEventBooking, updateAdminEventTypes, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem, type EventTypeOption } from "@/lib/events-api";
+import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventBookings, fetchAdminEventSubmissions, fetchEventTypes, moderateEventSubmission, updateAdminEventBooking, updateAdminEventTypes, type AdminEventBookingItem, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem, type EventTypeOption } from "@/lib/events-api";
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
@@ -352,12 +352,14 @@ function EventOwnerBookingCard({
   identityToken,
   targetBookingId,
   onUpdated,
+  administratorView = false,
 }: {
-  booking: EventOwnerBookingItem;
+  booking: EventOwnerBookingItem | AdminEventBookingItem;
   email: string;
   identityToken?: string;
   targetBookingId?: number;
   onUpdated: (id: number, status: NonNullable<EventOwnerBookingItem["status"]>) => void;
+  administratorView?: boolean;
 }) {
   const [updating, setUpdating] = useState(false);
   const statuses = [
@@ -366,51 +368,54 @@ function EventOwnerBookingCard({
     { value: "cancelled", label: "Cancelled" },
   ] as const;
   const eventSlug = booking.event_slug || booking.event_url?.split("?")[0].split("/").filter(Boolean).pop() || "";
+  const paymentStatus = booking.payment_status_label || (booking.payment_status || "Unknown").replace(/[_-]+/g, " ");
+  const registrationStatus = (booking.status || "unknown").replace(/[_-]+/g, " ");
 
   return (
-    <article id={`booking-events-${booking.id}`} className={`scroll-mt-24 rounded-xl border border-border/70 bg-background p-3 ${targetBookingId === booking.id ? "ring-2 ring-primary" : ""}`}>
+    <article id={`booking-events-${booking.id}`} className={`scroll-mt-24 rounded-xl border border-border/70 bg-background p-3 sm:p-4 ${targetBookingId === booking.id ? "ring-2 ring-primary" : ""}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-semibold">{booking.event_title || "Event"}</h3>
           <p className="text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{booking.id}</span>{booking.created_at ? ` · Booked on ${formatDisplayDateTime(booking.created_at)}` : ""}</p>
-          {booking.start_datetime && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground"><CalendarDays className="size-3.5 shrink-0" /> Event date: {formatDisplayDateTime(booking.start_datetime)}{booking.venue_name ? ` · ${booking.venue_name}` : ""}</p>}
+          {booking.start_datetime && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground"><CalendarDays className="size-3.5 shrink-0"/>Event date: {formatDisplayDateTime(booking.start_datetime)}{booking.venue_name ? ` · ${booking.venue_name}` : ""}</p>}
         </div>
-        <span className={`rounded-full px-2 py-1 text-xs capitalize ${booking.checked_in ? "bg-emerald-500/10 text-emerald-600" : "bg-muted"}`}>{booking.checked_in ? "Checked in" : (booking.status || "unknown").replace(/_/g, " ")}</span>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${booking.checked_in ? "bg-emerald-500/10 text-emerald-600" : booking.status === "confirmed" ? "bg-sky-500/10 text-sky-600" : "bg-muted text-muted-foreground"}`}>{booking.checked_in ? "Checked in" : registrationStatus}</span>
       </div>
-      <div className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
-        <span><strong>{booking.customer_name || "Customer"}</strong></span>
-        <span>{booking.customer_email || "No email"}</span>
-        <span>{booking.ticket_type || "Ticket"} · {booking.quantity ?? 1} ticket(s)</span>
-        <span>{booking.payment_status ? `Payment: ${booking.payment_status.replace(/_/g, " ")}` : ""}</span>{booking.checked_in && <span className="font-medium text-emerald-600">Checked in {booking.checked_in_at || ""}</span>}
+      <div className="mt-3 grid gap-3 rounded-lg border border-border/60 bg-muted/25 p-3 text-sm sm:grid-cols-2">
+        <div className="min-w-0 space-y-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Booking details</p>
+          <p><span className="text-muted-foreground">Confirmation reference:</span> <strong className="break-all font-mono">{booking.reference || `#${booking.id}`}</strong></p>
+          <p><span className="text-muted-foreground">Ticket:</span> <strong>{booking.ticket_type || "General"} · {booking.quantity ?? 1} {(booking.quantity ?? 1) === 1 ? "ticket" : "tickets"}</strong></p>
+          <p><span className="text-muted-foreground">Attendee:</span> <strong>{booking.customer_name || "Customer"}</strong></p>
+          <p className="break-all"><span className="text-muted-foreground">Email:</span> {booking.customer_email || "—"}</p>
+          {booking.customer_phone && <p><span className="text-muted-foreground">Phone:</span> {booking.customer_phone}</p>}
+        </div>
+        <div className="min-w-0 space-y-2">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Order details</p>
+          <p><span className="text-muted-foreground">Order total:</span> <strong>{("order_total" in booking && booking.order_total) || "—"}</strong></p>
+          <p><span className="text-muted-foreground">Payment method:</span> {("payment_method" in booking && booking.payment_method) || "—"}</p>
+          <p><span className="text-muted-foreground">Payment status:</span> <strong>{paymentStatus}</strong></p>
+          {"order_id" in booking && booking.order_id ? <p><span className="text-muted-foreground">WooCommerce order:</span> <strong className="font-mono">#{booking.order_id}</strong></p> : null}
+          {booking.checked_in && <p className="font-medium text-emerald-600">Checked in: {booking.checked_in_at || "Yes"}</p>}
+        </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
-        {eventSlug && booking.event_url ? (
-          <a href={booking.event_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-            View event <ExternalLink className="size-3.5" />
-          </a>
-        ) : <span className="text-xs text-muted-foreground">Event page unavailable</span>}
+        {eventSlug && booking.event_url ? <a href={booking.event_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">View event <ExternalLink className="size-3.5"/></a> : <span className="text-xs text-muted-foreground">Event page unavailable</span>}
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           Update status
-          <select
-            value={statuses.some((item) => item.value === booking.status) ? booking.status : "pending_payment"}
-            disabled={updating}
-            onChange={(event) => {
-              const status = event.target.value as typeof statuses[number]["value"];
-              setUpdating(true);
-              void updateMyOwnedEventBookingStatus({ data: { email, identityToken, bookingId: booking.id, status } })
-                .then(() => {
-                  onUpdated(booking.id, status);
-                  toast.success("Event booking status updated");
-                })
-                .catch((reason) => toast.error(reason instanceof Error ? reason.message : "Could not update event booking status."))
-                .finally(() => setUpdating(false));
-            }}
-            className="h-9 rounded-lg border border-border bg-background px-2 text-sm text-foreground"
-          >
+          <select value={statuses.some((item) => item.value === booking.status) ? booking.status : "pending_payment"} disabled={updating} onChange={(event) => {
+            const status = event.target.value as typeof statuses[number]["value"];
+            setUpdating(true);
+            void updateMyOwnedEventBookingStatus({ data: { email, identityToken, bookingId: booking.id, status } })
+              .then(() => { onUpdated(booking.id, status); toast.success("Event booking status updated"); })
+              .catch((reason) => toast.error(reason instanceof Error ? reason.message : "Could not update event booking status."))
+              .finally(() => setUpdating(false));
+          }} className="h-9 rounded-lg border border-border bg-background px-2 text-sm text-foreground">
             {statuses.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
           </select>
         </label>
       </div>
+      {administratorView && <p className="mt-2 text-[11px] text-muted-foreground">Administrator reconciliation view · all events</p>}
     </article>
   );
 }
@@ -644,7 +649,10 @@ function ListingOwnerDashboardPage() {
       .finally(() => { if (!cancelled) setExperiencesLoading(false); });
     setEventBookingsLoading(true);
     setEventBookingError("");
-    void fetchMyOwnedEventBookings({ data: { email, identityToken: identityToken ?? undefined } })
+    const eventBookingsRequest = isAdministrator
+      ? fetchAdminEventBookings({ data: { email, identityToken: identityToken ?? undefined } })
+      : fetchMyOwnedEventBookings({ data: { email, identityToken: identityToken ?? undefined } });
+    void eventBookingsRequest
       .then((result) => { if (!cancelled) setEventBookings(result.items ?? []); })
       .catch((reason) => { if (!cancelled) { setEventBookings([]); setEventBookingError(reason instanceof Error ? reason.message : "Could not load event bookings."); } })
       .finally(() => { if (!cancelled) setEventBookingsLoading(false); });
@@ -658,7 +666,7 @@ function ListingOwnerDashboardPage() {
       .then((result) => { if (!cancelled) setVehicleBookingRequests(result.items ?? []); })
       .catch(() => { if (!cancelled) setVehicleBookingRequests([]); });
     return () => { cancelled = true; };
-  }, [loggedIn, email, identityToken, refreshKey]);
+  }, [loggedIn, email, identityToken, refreshKey, isAdministrator]);
 
   useEffect(() => {
     if (!loggedIn || !email) {
@@ -1665,10 +1673,12 @@ function ListingOwnerDashboardPage() {
                 )}
                 {bookingType === "events" && (
                   <div className="mt-3 space-y-2">
+                    {isAdministrator && !eventBookingsLoading && !eventBookingError && <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/5 px-3 py-2 text-xs text-cyan-700 dark:text-cyan-300">Administrator cross-checking · showing registrations across all events ({eventBookings.length} records)</div>}
                     {eventBookingsLoading ? <p className="text-sm text-muted-foreground">Loading event bookings…</p> : eventBookingError ? <p className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive">{eventBookingError}</p> : eventBookings.length === 0 ? <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No customer bookings found for your events.</p> : eventBookings.map((booking) => (
                       <EventOwnerBookingCard
                         key={booking.id}
                         booking={booking}
+                        administratorView={isAdministrator}
                         email={email}
                         identityToken={identityToken ?? undefined}
                         targetBookingId={searchBookingType === "events" ? searchBookingId : undefined}
