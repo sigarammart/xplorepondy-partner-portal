@@ -376,7 +376,7 @@ function EventOwnerBookingCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-semibold">{booking.event_title || "Event"}</h3>
-          <p className="text-xs text-muted-foreground">Booking ID: <span className="font-mono">#{booking.id}</span>{booking.created_at ? ` · Booked on ${formatDisplayDateTime(booking.created_at)}` : ""}</p>
+          <p className="text-sm text-muted-foreground">Booking ID: <span className="font-mono font-medium">#{booking.id}</span>{booking.created_at ? ` · Booked on ${formatDisplayDateTime(booking.created_at)}` : ""}</p>
           {booking.start_datetime && <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground"><CalendarDays className="size-3.5 shrink-0"/>Event date: {formatDisplayDateTime(booking.start_datetime)}{booking.venue_name ? ` · ${booking.venue_name}` : ""}</p>}
         </div>
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${booking.checked_in ? "bg-emerald-500/10 text-emerald-600" : booking.status === "confirmed" ? "bg-sky-500/10 text-sky-600" : "bg-muted text-muted-foreground"}`}>{booking.checked_in ? "Checked in" : registrationStatus}</span>
