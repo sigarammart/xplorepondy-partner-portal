@@ -535,6 +535,7 @@ function ListingOwnerDashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = useState<"menu" | "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "ads" | "moderators" | "rentals">(searchView ?? "menu");
   const [statisticsListingFilter, setStatisticsListingFilter] = useState("all");
+  const [statisticsEventFilter, setStatisticsEventFilter] = useState("all");
   const [statisticsListingSearch, setStatisticsListingSearch] = useState("");
   const [statisticsListingDropdownOpen, setStatisticsListingDropdownOpen] = useState(false);
   const [statisticsTimeRange, setStatisticsTimeRange] = useState("all");
@@ -1572,8 +1573,25 @@ function ListingOwnerDashboardPage() {
               };
               const periodAppViews = selectedListings.reduce((sum, item) => sum + getListingRangeViews(item), 0);
               const totalListingViews = statisticsTimeRange === "all" ? totalSiteViews + totalAppViews : periodAppViews;
-              const totalEventSiteViews = events.reduce((sum, item) => sum + (item.site_view_count ?? 0), 0);
-              const totalEventAppViews = events.reduce((sum, item) => sum + (item.app_view_count ?? item.view_count ?? 0), 0);
+              const selectedEvents = statisticsEventFilter === "all"
+                ? events
+                : events.filter((item) => String(item.id) === statisticsEventFilter);
+              const getEventSiteViews = (item: EventAccountItem) => Math.max(0, Number(item.site_view_count ?? 0) || 0);
+              const getEventAppViews = (item: EventAccountItem) => Math.max(0, Number(item.app_view_count ?? item.view_count ?? 0) || 0);
+              const getEventBookingRecords = (item: EventAccountItem) => eventBookings.filter((booking) => Number(booking.event_id) === Number(item.id)).length;
+              const getEventTicketsSold = (item: EventAccountItem) => eventBookings
+                .filter((booking) => Number(booking.event_id) === Number(item.id))
+                .reduce((sum, booking) => sum + Math.max(0, Number(booking.quantity ?? 0) || 0), 0);
+              const totalEventSiteViews = events.reduce((sum, item) => sum + getEventSiteViews(item), 0);
+              const totalEventAppViews = events.reduce((sum, item) => sum + getEventAppViews(item), 0);
+              const selectedEventSiteViews = selectedEvents.reduce((sum, item) => sum + getEventSiteViews(item), 0);
+              const selectedEventAppViews = selectedEvents.reduce((sum, item) => sum + getEventAppViews(item), 0);
+              const selectedEventBookingRecords = selectedEvents.reduce((sum, item) => sum + getEventBookingRecords(item), 0);
+              const selectedEventTicketsSold = selectedEvents.reduce((sum, item) => sum + getEventTicketsSold(item), 0);
+              const topEvents = [...selectedEvents].sort((a, b) =>
+                (getEventSiteViews(b) + getEventAppViews(b)) - (getEventSiteViews(a) + getEventAppViews(a))
+              ).slice(0, 10);
+              const maxEventViews = Math.max(1, ...topEvents.map((item) => getEventSiteViews(item) + getEventAppViews(item)));
               const totalExperienceSiteViews = experiences.reduce((sum, item) => sum + (item.site_view_count ?? 0), 0);
               const totalExperienceAppViews = experiences.reduce((sum, item) => sum + (item.app_view_count ?? item.view_count ?? 0), 0);
               const topListings = [...selectedListings]
@@ -1668,6 +1686,68 @@ function ListingOwnerDashboardPage() {
                 <section className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">Listing performance details</h2><p className="mt-1 text-xs text-muted-foreground">{selectedListings.length} listings in this view{statisticsTimeRange === "all" ? " · lifetime totals" : " · app views in selected period"}</p></div><label className="flex items-center gap-2 text-xs text-muted-foreground">Sort by <select aria-label="Sort statistics table" value={ownerViewsSort} onChange={(event) => setOwnerViewsSort(event.target.value as typeof ownerViewsSort)} className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"><option value="total-desc">Most total views</option><option value="site-desc">Most website views</option><option value="app-desc">Most app views</option><option value="name-asc">Name A–Z</option></select></label></div>
                   {selectedListings.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No listings match this filter.</p> : <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="px-3 py-2">Listing</th><th className="px-3 py-2">{statisticsTimeRange === "all" ? "Website · lifetime" : "Website"}</th><th className="px-3 py-2">{statisticsTimeRange === "all" ? "App · lifetime" : "App · selected period"}</th><th className="px-3 py-2">{statisticsTimeRange === "all" ? "Total · lifetime" : "Period total"}</th></tr></thead><tbody>{selectedListings.slice().sort((a,b) => { const av=statisticsTimeRange === "all" ? (a.siteViewCount??0)+(a.appViewCount??0) : getListingRangeViews(a); const bv=statisticsTimeRange === "all" ? (b.siteViewCount??0)+(b.appViewCount??0) : getListingRangeViews(b); return ownerViewsSort==="name-asc" ? a.title.localeCompare(b.title) : ownerViewsSort==="site-desc" && statisticsTimeRange === "all" ? (b.siteViewCount??0)-(a.siteViewCount??0) : ownerViewsSort==="app-desc" || statisticsTimeRange !== "all" ? getListingRangeViews(b)-getListingRangeViews(a) : bv-av; }).slice(0,50).map((item) => { const appValue = statisticsTimeRange === "all" ? (item.appViewCount??0) : getListingRangeViews(item); const siteValue = statisticsTimeRange === "all" ? (item.siteViewCount??0) : null; const totalValue = statisticsTimeRange === "all" ? (item.siteViewCount??0)+(item.appViewCount??0) : appValue; return <tr key={item.wpId ?? item.id ?? item.slug} className="border-t border-border/70"><td className="px-3 py-3"><div className="font-medium">{item.title}</div>{item.slug && <a href={`https://app.xplorepondy.com/place/${encodeURIComponent(item.slug)}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">View in app ↗</a>}</td><td className="px-3 py-3 tabular-nums">{siteValue === null ? "—" : siteValue.toLocaleString("en-IN")}</td><td className="px-3 py-3 tabular-nums">{appValue.toLocaleString("en-IN")}</td><td className="px-3 py-3 font-semibold tabular-nums">{totalValue.toLocaleString("en-IN")}</td></tr>; })}</tbody></table></div>}
+                </section>
+                <section className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div><h2 className="font-bold">Event statistics</h2><p className="mt-1 text-xs text-muted-foreground">Event detail-page views, registrations and tickets sold for your events.</p></div>
+                    <label className="flex min-w-52 flex-col gap-1.5 text-xs font-medium text-muted-foreground">Filter by event
+                      <select aria-label="Filter statistics by event" value={statisticsEventFilter} onChange={(event) => setStatisticsEventFilter(event.target.value)} className="h-10 rounded-lg border border-border bg-background px-3 text-sm font-normal text-foreground">
+                        <option value="all">All events</option>
+                        {events.map((item) => <option key={item.id} value={String(item.id)}>{item.title}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                    {[
+                      { label: "Total event views", value: selectedEventSiteViews + selectedEventAppViews, note: "Website + app · lifetime", icon: ChartNoAxesCombined },
+                      { label: "Website views", value: selectedEventSiteViews, note: "xplorepondy.com · lifetime", icon: Store },
+                      { label: "App views", value: selectedEventAppViews, note: "app.xplorepondy.com · lifetime", icon: ExternalLink },
+                      { label: "Booking records", value: selectedEventBookingRecords, note: eventBookingsLoading ? "Loading bookings…" : "Registrations received", icon: ClipboardList },
+                      { label: "Tickets sold", value: selectedEventTicketsSold, note: "Sum of booking quantities", icon: Ticket },
+                    ].map((metric) => <article key={metric.label} className="rounded-xl border border-border/70 bg-background p-3">
+                      <div className="flex items-center gap-2 text-xs font-semibold"><metric.icon className="size-4 text-primary" />{metric.label}</div>
+                      <p className="mt-2 text-2xl font-bold tabular-nums">{metric.value.toLocaleString("en-IN")}</p>
+                      <p className="mt-1 text-[11px] text-muted-foreground">{metric.note}</p>
+                    </article>)}
+                  </div>
+                  {eventBookingError && <p role="status" className="mt-3 text-xs text-muted-foreground">Booking metrics are unavailable: {eventBookingError}</p>}
+                  <div className="mt-5 grid gap-5 xl:grid-cols-2">
+                    <div>
+                      <div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Top events by views</h3><p className="mt-1 text-xs text-muted-foreground">Top 10 by combined lifetime views</p></div><ChartNoAxesCombined className="size-5 text-primary" /></div>
+                      {eventsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading event statistics…</p> : topEvents.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No events match this filter.</p> : <div className="mt-4 space-y-4">{topEvents.map((item, index) => {
+                        const site = getEventSiteViews(item);
+                        const app = getEventAppViews(item);
+                        const total = site + app;
+                        return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5">
+                          <div className="truncate text-sm font-medium" title={item.title}>{index + 1}. {item.title}</div>
+                          <div className="text-sm font-bold tabular-nums">{total.toLocaleString("en-IN")}</div>
+                          <div className="col-span-2 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(total ? 1 : 0, total / maxEventViews * 100)}%` }} /></div>
+                          <p className="col-span-2 text-[11px] text-muted-foreground">Website {site.toLocaleString("en-IN")} · App {app.toLocaleString("en-IN")}</p>
+                        </div>;
+                      })}</div>}
+                    </div>
+                    <div>
+                      <h3 className="font-semibold">Event performance details</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">{selectedEvents.length} events · lifetime views and current booking totals</p>
+                      {eventsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading events…</p> : selectedEvents.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No events match this filter.</p> : <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm">
+                        <thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="px-3 py-2">Event</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Website</th><th className="px-3 py-2">App</th><th className="px-3 py-2">Total</th><th className="px-3 py-2">Tickets</th></tr></thead>
+                        <tbody>{[...selectedEvents].sort((a, b) => (getEventSiteViews(b) + getEventAppViews(b)) - (getEventSiteViews(a) + getEventAppViews(a))).map((item) => {
+                          const site = getEventSiteViews(item);
+                          const app = getEventAppViews(item);
+                          const status = String(item.status || "unknown").replace(/[_-]/g, " ");
+                          return <tr key={item.id} className="border-t border-border/70">
+                            <td className="max-w-[230px] px-3 py-3"><div className="truncate font-medium" title={item.title}>{item.title || `Event #${item.id}`}</div><div className="text-[11px] text-muted-foreground">{item.start_datetime ? new Date(item.start_datetime).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : `Event #${item.id}`}</div>{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">View event ↗</a>}</td>
+                            <td className="px-3 py-3"><span className="capitalize">{status}</span></td>
+                            <td className="px-3 py-3 tabular-nums">{site.toLocaleString("en-IN")}</td>
+                            <td className="px-3 py-3 tabular-nums">{app.toLocaleString("en-IN")}</td>
+                            <td className="px-3 py-3 font-semibold tabular-nums">{(site + app).toLocaleString("en-IN")}</td>
+                            <td className="px-3 py-3 tabular-nums">{getEventTicketsSold(item).toLocaleString("en-IN")}</td>
+                          </tr>;
+                        })}</tbody>
+                      </table></div>}
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs text-muted-foreground">Event views are lifetime counters; historical daily event-view records are not currently available. Booking and ticket figures use the event booking records returned by WordPress.</p>
                 </section>
               </div>;
             })()}
