@@ -349,7 +349,7 @@ export type EditableEvent = {
   start_datetime: string; end_datetime: string; venue_name: string; venue_address: string;
   venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external";
-  category_id: number; event_type_ids: number[]; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string; social_links: { instagram: string; facebook: string; youtube: string; tiktok: string };
+  category_id: number; event_type_ids: number[]; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string; social_links?: { instagram: string; facebook: string; youtube: string; tiktok: string };
   things_to_know: string; terms_and_conditions: string; cover_image: string;
   gallery_images: EditableGalleryImage[]; ticket_types: EditableTicket[]; booking_sites: { name: string; url: string; logo_url: string }[];
 };
@@ -372,6 +372,7 @@ const eventEditFields = {
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
   organizer_phone: z.string().max(40),
+  social_links: z.object({ instagram: z.string().max(2048).optional().default(""), facebook: z.string().max(2048).optional().default(""), youtube: z.string().max(2048).optional().default(""), tiktok: z.string().max(2048).optional().default("") }).optional().default({}),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
   booking_sites: z.array(z.object({ name: z.string().trim().min(1).max(100), url: z.string().url().max(2048), logo_url: z.string().url().max(2048).optional(), logo_data: z.string().max(1500000).optional(), logo_name: z.string().max(200).optional() })).max(10).optional().default([]),
