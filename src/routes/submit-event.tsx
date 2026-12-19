@@ -303,6 +303,10 @@ function SubmitEventPage() {
                 </div>
                 <div><label className={labelClass} htmlFor="event-capacity">Capacity (0 = unlimited)</label><input id="event-capacity" type="number" min={0} step={1} className={fieldClass} value={draft.capacity} onChange={(e) => setField("capacity", e.target.value)} /></div>
               </div>
+              <div role="note" aria-label="Important event image branding policy" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
+                <p className="font-semibold">Important</p>
+                <p className="mt-1">Event cover images must NOT contain logos or branding of third-party ticketing platforms or competitors. Violation may result in a <strong>15% fine per ticket</strong>.</p>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label className={labelClass} htmlFor="event-mode">Event format</label><select id="event-mode" className={fieldClass} value={draft.event_mode} onChange={(e) => setField("event_mode", e.target.value as FormDraft["event_mode"])}><option value="in_person">In person</option><option value="online">Online</option><option value="hybrid">Hybrid</option></select></div>
                 <div><label className={labelClass} htmlFor="event-cover">Event cover image</label><input id="event-cover" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className={fieldClass} onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} /><p className="mt-1 text-xs text-muted-foreground">JPEG, PNG, WebP or GIF · max 3 MB</p></div>
