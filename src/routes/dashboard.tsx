@@ -536,6 +536,7 @@ function ListingOwnerDashboardPage() {
   const [view, setView] = useState<"menu" | "bookings" | "listings" | "events" | "experiences" | "notifications" | "admin-listings" | "admin-claims" | "admin-events" | "statistics" | "status" | "ads" | "moderators" | "rentals">(searchView ?? "menu");
   const [statisticsListingFilter, setStatisticsListingFilter] = useState("all");
   const [statisticsEventFilter, setStatisticsEventFilter] = useState("all");
+  const [statisticsTab, setStatisticsTab] = useState<"listings" | "events">("listings");
   const [statisticsListingSearch, setStatisticsListingSearch] = useState("");
   const [statisticsListingDropdownOpen, setStatisticsListingDropdownOpen] = useState(false);
   const [statisticsTimeRange, setStatisticsTimeRange] = useState("all");
@@ -1606,6 +1607,11 @@ function ListingOwnerDashboardPage() {
                 { label: "Experience views", site: totalExperienceSiteViews, app: totalExperienceAppViews, icon: Ticket, color: "amber" },
               ];
               return <div className="mt-5 space-y-5">
+                <div className="inline-flex w-full max-w-sm rounded-xl border border-border bg-muted/40 p-1" role="tablist" aria-label="Statistics category">
+                  <button type="button" role="tab" aria-selected={statisticsTab === "listings"} onClick={() => setStatisticsTab("listings")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${statisticsTab === "listings" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Listings</button>
+                  <button type="button" role="tab" aria-selected={statisticsTab === "events"} onClick={() => setStatisticsTab("events")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${statisticsTab === "events" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Events</button>
+                </div>
+                {statisticsTab === "listings" && <div role="tabpanel" className="space-y-5">
                 <section className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div><div className="xp-partner-eyebrow">PERFORMANCE OVERVIEW</div><h2 className="mt-1 text-xl font-bold">Content statistics</h2><p className="mt-1 text-sm text-muted-foreground">Cumulative detail-page views across your Xplore Pondy content.</p></div>{isAdministrator && adminAllListingsError && <p role="alert" className="mt-2 text-sm text-destructive">Could not load the complete administrator listing directory: {adminAllListingsError}. Displayed figures may be incomplete.</p>}
@@ -1687,6 +1693,8 @@ function ListingOwnerDashboardPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">Listing performance details</h2><p className="mt-1 text-xs text-muted-foreground">{selectedListings.length} listings in this view{statisticsTimeRange === "all" ? " · lifetime totals" : " · app views in selected period"}</p></div><label className="flex items-center gap-2 text-xs text-muted-foreground">Sort by <select aria-label="Sort statistics table" value={ownerViewsSort} onChange={(event) => setOwnerViewsSort(event.target.value as typeof ownerViewsSort)} className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"><option value="total-desc">Most total views</option><option value="site-desc">Most website views</option><option value="app-desc">Most app views</option><option value="name-asc">Name A–Z</option></select></label></div>
                   {selectedListings.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No listings match this filter.</p> : <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="px-3 py-2">Listing</th><th className="px-3 py-2">{statisticsTimeRange === "all" ? "Website · lifetime" : "Website"}</th><th className="px-3 py-2">{statisticsTimeRange === "all" ? "App · lifetime" : "App · selected period"}</th><th className="px-3 py-2">{statisticsTimeRange === "all" ? "Total · lifetime" : "Period total"}</th></tr></thead><tbody>{selectedListings.slice().sort((a,b) => { const av=statisticsTimeRange === "all" ? (a.siteViewCount??0)+(a.appViewCount??0) : getListingRangeViews(a); const bv=statisticsTimeRange === "all" ? (b.siteViewCount??0)+(b.appViewCount??0) : getListingRangeViews(b); return ownerViewsSort==="name-asc" ? a.title.localeCompare(b.title) : ownerViewsSort==="site-desc" && statisticsTimeRange === "all" ? (b.siteViewCount??0)-(a.siteViewCount??0) : ownerViewsSort==="app-desc" || statisticsTimeRange !== "all" ? getListingRangeViews(b)-getListingRangeViews(a) : bv-av; }).slice(0,50).map((item) => { const appValue = statisticsTimeRange === "all" ? (item.appViewCount??0) : getListingRangeViews(item); const siteValue = statisticsTimeRange === "all" ? (item.siteViewCount??0) : null; const totalValue = statisticsTimeRange === "all" ? (item.siteViewCount??0)+(item.appViewCount??0) : appValue; return <tr key={item.wpId ?? item.id ?? item.slug} className="border-t border-border/70"><td className="px-3 py-3"><div className="font-medium">{item.title}</div>{item.slug && <a href={`https://app.xplorepondy.com/place/${encodeURIComponent(item.slug)}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">View in app ↗</a>}</td><td className="px-3 py-3 tabular-nums">{siteValue === null ? "—" : siteValue.toLocaleString("en-IN")}</td><td className="px-3 py-3 tabular-nums">{appValue.toLocaleString("en-IN")}</td><td className="px-3 py-3 font-semibold tabular-nums">{totalValue.toLocaleString("en-IN")}</td></tr>; })}</tbody></table></div>}
                 </section>
+                </div>}
+                {statisticsTab === "events" && <div role="tabpanel">
                 <section className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div><h2 className="font-bold">Event statistics</h2><p className="mt-1 text-xs text-muted-foreground">Event detail-page views, registrations and tickets sold for your events.</p></div>
@@ -1748,7 +1756,8 @@ function ListingOwnerDashboardPage() {
                     </div>
                   </div>
                   <p className="mt-3 text-xs text-muted-foreground">Event views are lifetime counters; historical daily event-view records are not currently available. Booking and ticket figures use the event booking records returned by WordPress.</p>
-                </section>
+                </section>                </div>}
+
               </div>;
             })()}
 
