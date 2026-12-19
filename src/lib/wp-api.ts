@@ -79,6 +79,7 @@ export const fetchWpListingViewStats = createServerFn({ method: "GET" })
 export type DailyListingViewStats = {
   app_views: number;
   daily_app_views: Record<string, { app_views: number; sidepanel_views: number; detail_views: number }>;
+  daily_site_views: Record<string, { site_views: number }>;
 };
 
 /** Batch-load dated listing view history for the partner statistics screen. */
@@ -89,7 +90,7 @@ export const fetchWpDailyListingViewStats = createServerFn({ method: "POST" })
     if (!ids.length) return {};
     // The WordPress endpoint may cap the number of IDs it processes per request.
     // Chunk the list so later listings are not silently omitted from the response.
-    const items: Record<string, { app_views?: number; daily_app_views?: Record<string, { app_views?: number; sidepanel_views?: number; detail_views?: number }>; daily_tracking_days?: number; daily_tracking_total?: number; latest_daily_date?: string | null }> = {};
+    const items: Record<string, { app_views?: number; daily_app_views?: Record<string, { app_views?: number; sidepanel_views?: number; detail_views?: number }>; daily_site_views?: Record<string, { site_views?: number; website_views?: number; views?: number }>; daily_website_views?: Record<string, { site_views?: number; website_views?: number; views?: number }>; daily_tracking_days?: number; daily_tracking_total?: number; latest_daily_date?: string | null }> = {};
     const batchSize = 50;
     const batches: number[][] = [];
     for (let offset = 0; offset < ids.length; offset += batchSize) {
@@ -124,6 +125,10 @@ export const fetchWpDailyListingViewStats = createServerFn({ method: "POST" })
             sidepanel_views: Number(row.sidepanel_views ?? 0),
             detail_views: Number(row.detail_views ?? 0),
           }]];
+        })),
+        daily_site_views: Object.fromEntries(Object.entries(stats.daily_site_views ?? stats.daily_website_views ?? {}).flatMap(([day, row]) => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !row) return [];
+          return [[day, { site_views: Number(row.site_views ?? row.website_views ?? row.views ?? 0) }]];
         })),
       },
     ]));
