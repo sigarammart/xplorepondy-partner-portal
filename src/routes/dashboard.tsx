@@ -1578,18 +1578,31 @@ function ListingOwnerDashboardPage() {
               const selectedEvents = statisticsEventFilter === "all"
                 ? events
                 : events.filter((item) => String(item.id) === statisticsEventFilter);
-              const eventHasDatedViews = false; // WordPress currently exposes lifetime event counters only.
               const getEventSiteViews = (item: EventAccountItem) => Math.max(0, Number(item.site_view_count ?? 0) || 0);
               const getEventAppViews = (item: EventAccountItem) => Math.max(0, Number(item.app_view_count ?? item.view_count ?? 0) || 0);
-              const getEventRangeViews = (item: EventAccountItem) => statisticsEventTimeRange === "all" ? getEventSiteViews(item) + getEventAppViews(item) : 0;
+              const eventRangeDays = statisticsEventTimeRange === "today" || statisticsEventTimeRange === "yesterday" ? 1 : statisticsEventTimeRange === "7" ? 7 : statisticsEventTimeRange === "30" ? 30 : statisticsEventTimeRange === "90" ? 90 : statisticsEventTimeRange === "year" ? 365 : 0;
+              const eventRangeStart = new Date();
+              eventRangeStart.setHours(0, 0, 0, 0);
+              if (statisticsEventTimeRange === "yesterday") eventRangeStart.setDate(eventRangeStart.getDate() - 1);
+              else if (eventRangeDays > 0) eventRangeStart.setDate(eventRangeStart.getDate() - (eventRangeDays - 1));
+              const eventRangeEnd = new Date();
+              eventRangeEnd.setHours(0, 0, 0, 0);
+              if (statisticsEventTimeRange === "yesterday") eventRangeEnd.setDate(eventRangeEnd.getDate() - 1);
+              const eventDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+              const eventStartKey = eventDateKey(eventRangeStart);
+              const eventEndKey = eventDateKey(eventRangeEnd);
+              const getEventDailyViews = (item: EventAccountItem, source: "site" | "app") => Object.entries(item.daily_views ?? {}).reduce((sum, [day, row]) => day >= eventStartKey && day <= eventEndKey ? sum + Math.max(0, Number(row?.[source] ?? 0) || 0) : sum, 0);
+              const getEventRangeSiteViews = (item: EventAccountItem) => statisticsEventTimeRange === "all" ? getEventSiteViews(item) : getEventDailyViews(item, "site");
+              const getEventRangeAppViews = (item: EventAccountItem) => statisticsEventTimeRange === "all" ? getEventAppViews(item) : getEventDailyViews(item, "app");
+              const getEventRangeViews = (item: EventAccountItem) => getEventRangeSiteViews(item) + getEventRangeAppViews(item);
               const getEventBookingRecords = (item: EventAccountItem) => eventBookings.filter((booking) => Number(booking.event_id) === Number(item.id)).length;
               const getEventTicketsSold = (item: EventAccountItem) => eventBookings
                 .filter((booking) => Number(booking.event_id) === Number(item.id))
                 .reduce((sum, booking) => sum + Math.max(0, Number(booking.quantity ?? 0) || 0), 0);
               const totalEventSiteViews = events.reduce((sum, item) => sum + getEventSiteViews(item), 0);
               const totalEventAppViews = events.reduce((sum, item) => sum + getEventAppViews(item), 0);
-              const selectedEventSiteViews = selectedEvents.reduce((sum, item) => sum + getEventSiteViews(item), 0);
-              const selectedEventAppViews = selectedEvents.reduce((sum, item) => sum + getEventAppViews(item), 0);
+              const selectedEventSiteViews = selectedEvents.reduce((sum, item) => sum + getEventRangeSiteViews(item), 0);
+              const selectedEventAppViews = selectedEvents.reduce((sum, item) => sum + getEventRangeAppViews(item), 0);
               const selectedEventBookingRecords = selectedEvents.reduce((sum, item) => sum + getEventBookingRecords(item), 0);
               const selectedEventTicketsSold = selectedEvents.reduce((sum, item) => sum + getEventTicketsSold(item), 0);
               const topEvents = [...selectedEvents].sort((a, b) =>
@@ -1715,17 +1728,17 @@ function ListingOwnerDashboardPage() {
                     </label>
                     </div>
                   </div>
-                  {statisticsEventTimeRange !== "all" && <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">Historical daily event-view tracking is not available yet. Event view metrics are shown as unavailable for this date range; select All Time to see lifetime counters. Booking and ticket figures remain current totals.</p>}
+                  {statisticsEventTimeRange !== "all" && <p className="mt-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-muted-foreground">Daily event views are shown for the selected date range. Older views from before daily tracking was enabled are included in All Time totals only. Booking and ticket figures remain current totals.</p>}
                   <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                     {[
-                      { label: "Total event views", value: statisticsEventTimeRange === "all" ? selectedEventSiteViews + selectedEventAppViews : null, note: statisticsEventTimeRange === "all" ? "Website + app · lifetime" : "Daily history unavailable", icon: ChartNoAxesCombined },
-                      { label: "Website views", value: statisticsEventTimeRange === "all" ? selectedEventSiteViews : null, note: statisticsEventTimeRange === "all" ? "xplorepondy.com · lifetime" : "Daily history unavailable", icon: Store },
-                      { label: "App views", value: statisticsEventTimeRange === "all" ? selectedEventAppViews : null, note: statisticsEventTimeRange === "all" ? "app.xplorepondy.com · lifetime" : "Daily history unavailable", icon: ExternalLink },
+                      { label: "Total event views", value: selectedEventSiteViews + selectedEventAppViews, note: statisticsEventTimeRange === "all" ? "Website + app · lifetime" : "Selected period", icon: ChartNoAxesCombined },
+                      { label: "Website views", value: selectedEventSiteViews, note: statisticsEventTimeRange === "all" ? "xplorepondy.com · lifetime" : "Selected period", icon: Store },
+                      { label: "App views", value: selectedEventAppViews, note: statisticsEventTimeRange === "all" ? "app.xplorepondy.com · lifetime" : "Selected period", icon: ExternalLink },
                       { label: "Booking records", value: selectedEventBookingRecords, note: eventBookingsLoading ? "Loading bookings…" : "Registrations received", icon: ClipboardList },
                       { label: "Tickets sold", value: selectedEventTicketsSold, note: "Sum of booking quantities", icon: Ticket },
                     ].map((metric) => <article key={metric.label} className="rounded-xl border border-border/70 bg-background p-3">
                       <div className="flex items-center gap-2 text-xs font-semibold"><metric.icon className="size-4 text-primary" />{metric.label}</div>
-                      <p className="mt-2 text-2xl font-bold tabular-nums">{metric.value === null ? "—" : metric.value.toLocaleString("en-IN")}</p>
+                      <p className="mt-2 text-2xl font-bold tabular-nums">{metric.value.toLocaleString("en-IN")}</p>
                       <p className="mt-1 text-[11px] text-muted-foreground">{metric.note}</p>
                     </article>)}
                   </div>
@@ -1736,12 +1749,12 @@ function ListingOwnerDashboardPage() {
                       {eventsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading event statistics…</p> : topEvents.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No events match this filter.</p> : <div className="mt-4 space-y-4">{topEvents.map((item, index) => {
                         const site = getEventSiteViews(item);
                         const app = getEventAppViews(item);
-                        const total = statisticsEventTimeRange === "all" ? site + app : 0;
+                        const total = getEventRangeViews(item);
                         return <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5">
                           <div className="truncate text-sm font-medium" title={item.title}>{index + 1}. {item.title}</div>
                           <div className="text-sm font-bold tabular-nums">{total.toLocaleString("en-IN")}</div>
                           <div className="col-span-2 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(total ? 1 : 0, total / maxEventViews * 100)}%` }} /></div>
-                          <p className="col-span-2 text-[11px] text-muted-foreground">{statisticsEventTimeRange === "all" ? `Website ${site.toLocaleString("en-IN")} · App ${app.toLocaleString("en-IN")}` : "Views unavailable for selected period"}</p>
+                          <p className="col-span-2 text-[11px] text-muted-foreground">Website {getEventRangeSiteViews(item).toLocaleString("en-IN")} · App {getEventRangeAppViews(item).toLocaleString("en-IN")}</p>
                         </div>;
                       })}</div>}
                     </div>
@@ -1754,7 +1767,7 @@ function ListingOwnerDashboardPage() {
                           const site = getEventSiteViews(item);
                           const app = getEventAppViews(item);
                           const status = String(item.status || "unknown").replace(/[_-]/g, " ");
-                          const showEventViews = statisticsEventTimeRange === "all";
+                          const showEventViews = true;
                           return <tr key={item.id} className="border-t border-border/70">
                             <td className="max-w-[230px] px-3 py-3"><div className="truncate font-medium" title={item.title}>{item.title || `Event #${item.id}`}</div><div className="text-[11px] text-muted-foreground">{item.start_datetime ? new Date(item.start_datetime).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : `Event #${item.id}`}</div>{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">View event ↗</a>}</td>
                             <td className="px-3 py-3"><span className="capitalize">{status}</span></td>
@@ -1767,7 +1780,7 @@ function ListingOwnerDashboardPage() {
                       </table></div>}
                     </div>
                   </div>
-                  <p className="mt-3 text-xs text-muted-foreground">Event views are lifetime counters; historical daily event-view records are not currently available. Booking and ticket figures use the event booking records returned by WordPress.</p>
+                  <p className="mt-3 text-xs text-muted-foreground">Event views use daily records for the selected period and lifetime counters for All Time. Views recorded before daily tracking was enabled are not available in historical date ranges. Booking and ticket figures use the current event booking records returned by WordPress.</p>
                 </section>                </div>}
 
               </div>;
