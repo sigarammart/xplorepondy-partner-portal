@@ -1745,7 +1745,7 @@ function ListingOwnerDashboardPage() {
                   {eventBookingError && <p role="status" className="mt-3 text-xs text-muted-foreground">Booking metrics are unavailable: {eventBookingError}</p>}
                   <div className="mt-5 grid gap-5 xl:grid-cols-2">
                     <div>
-                      <div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Top events by views</h3><p className="mt-1 text-xs text-muted-foreground">Top 10 by combined lifetime views</p></div><ChartNoAxesCombined className="size-5 text-primary" /></div>
+                      <div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold">Top events by views</h3><p className="mt-1 text-xs text-muted-foreground">{statisticsEventTimeRange === "all" ? "Top 10 by combined lifetime views" : "Top 10 by views in selected period"}</p></div><ChartNoAxesCombined className="size-5 text-primary" /></div>
                       {eventsLoading ? <p className="mt-4 text-sm text-muted-foreground">Loading event statistics…</p> : topEvents.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No events match this filter.</p> : <div className="mt-4 space-y-4">{topEvents.map((item, index) => {
                         const site = getEventSiteViews(item);
                         const app = getEventAppViews(item);
