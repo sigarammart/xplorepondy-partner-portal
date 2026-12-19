@@ -146,7 +146,7 @@ export type EventAccountItem = {
   organizer_name?: string; organizer_email?: string; organizer_phone?: string; things_to_know?: string; terms_and_conditions?: string;
   cover_image?: string; gallery_images?: string[];
   ticket_types?: { name: string; price: number; enquire?: boolean; quantity: number; min_per_order: number; max_per_order: number }[];
-  booking_count?: number; view_count?: number; site_view_count?: number; app_view_count?: number; reference?: string; event_id?: number; event_title?: string;
+  booking_count?: number; view_count?: number; site_view_count?: number; app_view_count?: number; daily_views?: Record<string, { site?: number; app?: number }>; reference?: string; event_id?: number; event_title?: string;
   event_url?: string; ticket_type?: string; quantity?: number; created_at?: string;
   attendee_name?: string; customer_name?: string; attendee_email?: string; customer_email?: string;
   attendee_phone?: string; customer_phone?: string; payment_status?: string; payment_method?: string;
