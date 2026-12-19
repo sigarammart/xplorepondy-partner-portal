@@ -174,6 +174,8 @@ export type AdminEventSubmission = {
   organizer_name: string;
   organizer_email: string;
   organizer_phone: string;
+  organizer_terms_accepted: true;
+  organizer_terms_version: string;
   things_to_know: string;
   terms_and_conditions: string;
   cover_image: string;
@@ -316,6 +318,8 @@ const newEventSchema = z.object({
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
   organizer_phone: z.string().max(40),
+  organizer_terms_accepted: z.literal(true),
+  organizer_terms_version: z.string().min(1).max(40),
   social_links: z.object({ instagram: z.string().max(2048).optional().default(""), facebook: z.string().max(2048).optional().default(""), youtube: z.string().max(2048).optional().default(""), tiktok: z.string().max(2048).optional().default("") }).optional().default({}),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
