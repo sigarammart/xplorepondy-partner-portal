@@ -1,22 +1,33 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, LoaderCircle, MapPin, Plus, Search, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { fetchEventCategories, searchEventPlaces, fetchMyEventForEdit, updateMyEvent, type EventCategoryOption, type EventPlaceOption, type NewEventPayload, type EditableEvent } from "@/lib/events-api";
+import { fetchEventCategories, fetchEventTypes, searchEventPlaces, fetchMyEventForEdit, updateMyEvent, type EventCategoryOption, type EventTypeOption, type EventPlaceOption, type NewEventPayload, type EditableEvent } from "@/lib/events-api";
 import { useSession } from "@/store/session";
+import { PartnerEventEditLayout } from "@/components/partner-event-edit-layout";
 
 export const Route = createFileRoute("/my-events/$eventId/edit")({ component: EditEventPage });
 
-type TicketDraft = { name: string; price: string; quantity: string; min_per_order: string; max_per_order: string };
+type TicketDraft = { name: string; price: string; enquire: boolean; quantity: string; min_per_order: string; max_per_order: string; description: string; fast_filling: boolean };
+type BookingSiteDraft = { id: string; name: string; url: string; logo_url: string; enabled: boolean; logoFile: File | null; custom: boolean };
+const BOOKING_SITE_PRESETS = [
+  { name: "BookMyShow", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/bookmyshow-logo.jpg" },
+  { name: "District", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/district-logo.jpg" },
+  { name: "SortmyScene", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/sory-my-scene-logo1.jpg" },
+  { name: "Ticketsque", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/Ticketsque-logo.jpg" },
+  { name: "Skillbox", logo_url: "https://xplorepondy.com/wp-content/uploads/2026/01/skillbox-logo1.jpg" },
+];
+const blankBookingSites = (): BookingSiteDraft[] => BOOKING_SITE_PRESETS.map((site, index) => ({ id: `preset-${index}`, ...site, url: "", enabled: false, logoFile: null, custom: false }));
+
 type FormDraft = {
   title: string; description: string; start_datetime: string; end_datetime: string;
   venue_name: string; venue_address: string; venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
-  event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; capacity: string;
-  organizer_name: string; organizer_email: string; organizer_phone: string; things_to_know: string; terms_and_conditions: string;
+  event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; event_type_ids: number[]; capacity: string;
+  organizer_name: string; organizer_email: string; organizer_phone: string; instagram_url: string; facebook_url: string; youtube_url: string; tiktok_url: string; things_to_know: string; terms_and_conditions: string;
 };
-const blankTicket = (): TicketDraft => ({ name: "General", price: "0", quantity: "1", min_per_order: "1", max_per_order: "10" });
+const blankTicket = (): TicketDraft => ({ name: "General", price: "0", enquire: false, quantity: "1", min_per_order: "1", max_per_order: "10", description: "", fast_filling: false });
 const localDateTime = () => {
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
@@ -31,6 +42,33 @@ function readImage(file: File): Promise<string> {
   });
 }
 
+function EventDescriptionEditor({ value, onChange, className }: { value: string; onChange: (html: string) => void; className: string }) {
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { const editor = editorRef.current; if (editor && editor.innerHTML !== value) editor.innerHTML = value; }, [value]);
+  function runCommand(command: string, commandValue?: string) { const editor = editorRef.current; if (!editor) return; editor.focus(); document.execCommand(command, false, commandValue); onChange(editor.innerHTML); }
+  const tools = [
+    { label: "B", title: "Bold", command: "bold", style: "font-bold" },
+    { label: "I", title: "Italic", command: "italic", style: "italic" },
+    { label: "U", title: "Underline", command: "underline", style: "underline" },
+    { label: "H2", title: "Heading 2", command: "formatBlock", value: "h2", style: "font-semibold" },
+    { label: "H3", title: "Heading 3", command: "formatBlock", value: "h3", style: "font-semibold" },
+    { label: "• List", title: "Bulleted list", command: "insertUnorderedList", style: "" },
+    { label: "1. List", title: "Numbered list", command: "insertOrderedList", style: "" },
+    { label: "Quote", title: "Blockquote", command: "formatBlock", value: "blockquote", style: "" },
+  ];
+  return (
+    <div className="mt-1.5 overflow-hidden rounded-xl border border-border bg-background focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+      <div role="toolbar" aria-label="Event description formatting" className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/50 p-2">
+        {tools.map((tool) => <button key={tool.title} type="button" title={tool.title} aria-label={tool.title} onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand(tool.command, tool.value)} className={"min-h-8 rounded-md border border-border/70 bg-card px-2.5 text-xs text-foreground transition hover:border-primary hover:bg-primary/10 " + tool.style}>{tool.label}</button>)}
+        <button type="button" title="Insert link" aria-label="Insert link" onMouseDown={(event) => event.preventDefault()} onClick={() => { const url = window.prompt("Enter the link URL"); if (url?.trim()) runCommand("createLink", url.trim()); }} className="min-h-8 rounded-md border border-border/70 bg-card px-2.5 text-xs text-foreground transition hover:border-primary hover:bg-primary/10">Link</button>
+        <button type="button" title="Remove formatting" aria-label="Remove formatting" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand("removeFormat")} className="min-h-8 rounded-md border border-border/70 bg-card px-2.5 text-xs text-foreground transition hover:border-primary hover:bg-primary/10">Clear</button>
+      </div>
+      <div ref={editorRef} id="event-description" role="textbox" aria-label="Event description" aria-multiline="true" aria-required="true" contentEditable suppressContentEditableWarning onInput={(event) => onChange(event.currentTarget.innerHTML)} className={className + " min-h-44 resize-y overflow-y-auto rounded-none border-0 bg-transparent focus:border-0 focus:ring-0 [&_h2]:my-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:my-2 [&_h3]:text-lg [&_h3]:font-semibold [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:border-l-2 [&_blockquote]:border-primary [&_blockquote]:pl-3"} data-placeholder="Describe the event, highlights and what visitors can expect…" />
+      <div className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">Format your description with headings, lists, emphasis and links. Your formatting will be preserved on the event page.</div>
+    </div>
+  );
+}
+
 function EditEventPage() {
   const { eventId } = Route.useParams();
   const eventIdNumber = Number(eventId);
@@ -41,11 +79,13 @@ function EditEventPage() {
   const displayName = String(grokUser?.displayName || wpUser?.name || "");
   const [step, setStep] = useState(1);
   const [categories, setCategories] = useState<EventCategoryOption[]>([]);
+  const [eventTypes, setEventTypes] = useState<EventTypeOption[]>([]);
   const [placeQuery, setPlaceQuery] = useState("");
   const [places, setPlaces] = useState<EventPlaceOption[]>([]);
   const [placeLoading, setPlaceLoading] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<EventPlaceOption | null>(null);
   const [tickets, setTickets] = useState<TicketDraft[]>([blankTicket()]);
+  const [bookingSites, setBookingSites] = useState<BookingSiteDraft[]>(blankBookingSites);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
@@ -57,16 +97,23 @@ function EditEventPage() {
   const [draft, setDraft] = useState<FormDraft>({
     title: "", description: "", start_datetime: "", end_datetime: "",
     venue_name: "", venue_address: "", venue_listing_id: 0, venue_latitude: null, venue_longitude: null,
-    event_mode: "in_person", ticketing_mode: "free", category_id: 0, capacity: "0",
-    organizer_name: displayName, organizer_email: email, organizer_phone: "", things_to_know: "", terms_and_conditions: "",
+    event_mode: "in_person", ticketing_mode: "free", category_id: 0, event_type_ids: [], capacity: "0",
+    organizer_name: displayName, organizer_email: email, organizer_phone: "", instagram_url: "", facebook_url: "", youtube_url: "", tiktok_url: "", things_to_know: "", terms_and_conditions: "",
   });
 
   useEffect(() => {
     let active = true;
     if (!loggedIn || !email) { setLoadingCategories(false); return; }
-    fetchEventCategories({ data: { email, identityToken: identityToken ?? undefined } })
-      .then((result) => { if (active) setCategories(result.items ?? []); })
-      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load event categories."); })
+    Promise.all([
+      fetchEventCategories({ data: { email, identityToken: identityToken ?? undefined } }),
+      fetchEventTypes({ data: { email, identityToken: identityToken ?? undefined } }),
+    ])
+      .then(([categoryResult, typeResult]) => {
+        if (!active) return;
+        setCategories(categoryResult.items ?? []);
+        setEventTypes(typeResult.items ?? []);
+      })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load event categories and types."); })
       .finally(() => { if (active) setLoadingCategories(false); });
     return () => { active = false; };
   }, [loggedIn, email, identityToken]);
@@ -85,15 +132,25 @@ function EditEventPage() {
           venue_name: result.venue_name, venue_address: result.venue_address,
           venue_listing_id: result.venue_listing_id || 0, venue_latitude: result.venue_latitude,
           venue_longitude: result.venue_longitude, event_mode: result.event_mode || "in_person",
-          ticketing_mode: result.ticketing_mode || "free", category_id: result.category_id || 0,
+          ticketing_mode: result.ticketing_mode || "free", category_id: result.category_id || 0, event_type_ids: result.event_type_ids || [],
           capacity: String(result.capacity ?? 0), organizer_name: result.organizer_name,
           organizer_email: result.organizer_email, organizer_phone: result.organizer_phone,
+          instagram_url: result.social_links?.instagram || "", facebook_url: result.social_links?.facebook || "", youtube_url: result.social_links?.youtube || "", tiktok_url: result.social_links?.tiktok || "",
           things_to_know: result.things_to_know || "", terms_and_conditions: result.terms_and_conditions || "",
         });
         setTickets((result.ticket_types?.length ? result.ticket_types : [blankTicket()]).map((ticket) => ({
-          name: ticket.name, price: String(ticket.price), quantity: String(ticket.quantity),
-          min_per_order: String(ticket.min_per_order), max_per_order: String(ticket.max_per_order),
+          name: ticket.name, price: String(ticket.price), enquire: ticket.enquire === true, quantity: String(ticket.quantity),
+          min_per_order: String(ticket.min_per_order), max_per_order: String(ticket.max_per_order), description: ticket.description || "", fast_filling: ticket.fast_filling === true,
         })));
+        const savedBookingSites = result.booking_sites ?? [];
+        const presetSites = blankBookingSites().map((site) => {
+          const saved = savedBookingSites.find((item) => item.name.toLowerCase() === site.name.toLowerCase());
+          return saved ? { ...site, enabled: true, url: saved.url } : site;
+        });
+        const customSites = savedBookingSites.filter((item) => !BOOKING_SITE_PRESETS.some((preset) => preset.name.toLowerCase() === item.name.toLowerCase())).map((item, index) => ({
+          id: `custom-saved-${index}`, name: item.name, url: item.url, logo_url: item.logo_url, enabled: true, logoFile: null, custom: true,
+        }));
+        setBookingSites([...presetSites, ...customSites]);
         if (result.venue_listing_id) setSelectedPlace({ id: result.venue_listing_id, title: result.venue_name, address: result.venue_address, latitude: result.venue_latitude, longitude: result.venue_longitude, image: "" });
         setPlaceQuery(result.venue_name || "");
       })
@@ -147,7 +204,13 @@ function EditEventPage() {
     setPlaceQuery("");
   }
 
-  function updateTicket(index: number, key: keyof TicketDraft, value: string) {
+  function updateBookingSite(id: string, patch: Partial<BookingSiteDraft>) {
+    setBookingSites((current) => current.map((site) => site.id === id ? { ...site, ...patch } : site));
+  }
+  function addCustomBookingSite() {
+    setBookingSites((current) => [...current, { id: `custom-${Date.now()}-${current.length}`, name: "", url: "", logo_url: "", enabled: true, logoFile: null, custom: true }]);
+  }
+  function updateTicket<K extends keyof TicketDraft>(index: number, key: K, value: TicketDraft[K]) {
     setTickets((current) => current.map((ticket, i) => i === index ? { ...ticket, [key]: value } : ticket));
   }
 
@@ -163,6 +226,7 @@ function EditEventPage() {
         return false;
       }
     }
+    if (target === 1 && !draft.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").trim()) { setStep(1); setError("Please enter an event description."); return false; }
     if (target === 1 && draft.start_datetime && draft.end_datetime && draft.end_datetime <= draft.start_datetime) {
       setStep(1);
       setError("The event end date and time must be after its start.");
@@ -182,6 +246,11 @@ function EditEventPage() {
     for (const target of [1, 2, 3]) {
       if (!validStep(target)) return;
     }
+    if (tickets.some((ticket) => ticket.enquire) && !draft.organizer_phone.trim()) { setError("Add an organiser mobile number so visitors can call to enquire about ticket prices."); setStep(3); return; }
+    const activeBookingSites = bookingSites.filter((site) => site.enabled);
+    if (activeBookingSites.some((site) => !site.name.trim() || !(site.url.trim().startsWith("https://") || site.url.trim().startsWith("http://")))) { setError("Enter a valid event URL for every selected booking site."); setStep(2); return; }
+    if (activeBookingSites.some((site) => site.custom && !site.logoFile && !site.logo_url)) { setError("Upload a logo for each custom booking site."); setStep(2); return; }
+    if (activeBookingSites.some((site) => site.logoFile && site.logoFile.size > 1 * 1024 * 1024)) { setError("Each custom booking site logo must be 1 MB or smaller."); setStep(2); return; }
     if (galleryFiles.length > 8) { setError("Please choose no more than 8 gallery images."); setStep(1); return; }
     const images = [coverFile, ...galleryFiles].filter((file): file is File => Boolean(file));
     if (images.some((file) => file.size > 3 * 1024 * 1024)) {
@@ -198,6 +267,10 @@ function EditEventPage() {
     try {
       const coverImageData = coverFile ? await readImage(coverFile) : undefined;
       const galleryImageData = await Promise.all(galleryFiles.map(async (file) => ({ data: await readImage(file), name: file.name })));
+      const bookingSitePayload = await Promise.all(activeBookingSites.map(async (site) => ({
+        name: site.name.trim(), url: site.url.trim(), ...(site.logo_url ? { logo_url: site.logo_url } : {}),
+        ...(site.logoFile ? { logo_data: await readImage(site.logoFile), logo_name: site.logoFile.name } : {}),
+      })));
       const payload: NewEventPayload = {
         title: draft.title.trim(),
         description: draft.description.trim(),
@@ -211,24 +284,29 @@ function EditEventPage() {
         event_mode: draft.event_mode,
         ticketing_mode: draft.ticketing_mode,
         category_id: draft.category_id,
+        event_type_ids: draft.event_type_ids,
         capacity: Math.max(0, Number(draft.capacity) || 0),
         organizer_name: draft.organizer_name.trim(),
         organizer_email: draft.organizer_email.trim(),
         organizer_phone: draft.organizer_phone.trim(),
+        social_links: { instagram: draft.instagram_url.trim(), facebook: draft.facebook_url.trim(), youtube: draft.youtube_url.trim(), tiktok: draft.tiktok_url.trim() },
         things_to_know: draft.things_to_know,
         terms_and_conditions: draft.terms_and_conditions,
+        booking_sites: bookingSitePayload,
         ticket_types: tickets.map((ticket) => ({
           name: ticket.name.trim(),
-          price: Math.max(0, Number(ticket.price) || 0),
+          price: ticket.enquire ? 0 : Math.max(0, Number(ticket.price) || 0),
+          enquire: ticket.enquire,
           quantity: Math.max(1, Number(ticket.quantity) || 1),
           min_per_order: Math.max(1, Number(ticket.min_per_order) || 1),
           max_per_order: Math.max(Math.max(1, Number(ticket.min_per_order) || 1), Number(ticket.max_per_order) || 10),
+          description: ticket.description.trim(), fast_filling: ticket.fast_filling,
         })),
         ...(coverImageData ? { cover_image_data: coverImageData, cover_image_name: coverFile?.name } : {}),
         ...(galleryImageData.length ? { gallery_images: galleryImageData } : {}),
       };
       const result = await updateMyEvent({ data: { id: eventIdNumber, email, identityToken: identityToken ?? undefined, event: payload } });
-      setSuccess(result.message);
+      setSuccess(`${result.message}${typeof result.booking_sites_saved === "number" ? ` Saved ${result.booking_sites_saved} external booking site${result.booking_sites_saved === 1 ? "" : "s"}.` : ""}`);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Your event could not be submitted. Please try again.");
@@ -242,7 +320,7 @@ function EditEventPage() {
   const minDate = "2000-01-01T00:00";
 
   return (
-    <main className="mx-auto max-w-4xl px-1 py-5 sm:py-8">
+    <PartnerEventEditLayout><div className="mx-auto w-full max-w-5xl py-2 sm:py-3">
       <Link to="/my-events" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> My Events</Link>
       <header className="mt-5">
         <p className="text-xs font-bold uppercase tracking-[.16em] text-primary">Event dashboard</p>
@@ -279,13 +357,18 @@ function EditEventPage() {
             <section data-submit-step="1" hidden={step !== 1} className="space-y-5">
               <div><h2 className="font-display text-xl font-semibold">Event details</h2><p className="mt-1 text-sm text-muted-foreground">Tell visitors what your event is about and when it takes place.</p></div>
               <div><label className={labelClass} htmlFor="event-title">Event title *</label><input id="event-title" className={fieldClass} required maxLength={180} value={draft.title} onChange={(e) => setField("title", e.target.value)} placeholder="e.g. Heritage Music Night" /></div>
-              <div><label className={labelClass} htmlFor="event-description">Event description *</label><textarea id="event-description" className={fieldClass} required rows={6} maxLength={20000} value={draft.description} onChange={(e) => setField("description", e.target.value)} placeholder="Describe the event, highlights and what visitors can expect…" /></div>
+              <div><label className={labelClass} htmlFor="event-description">Event description *</label><EventDescriptionEditor value={draft.description} onChange={(html) => setField("description", html)} className={fieldClass} /></div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label className={labelClass} htmlFor="event-start">Start date and time *</label><input id="event-start" type="datetime-local" min={minDate} className={fieldClass} required value={draft.start_datetime} onChange={(e) => setField("start_datetime", e.target.value)} /></div>
                 <div><label className={labelClass} htmlFor="event-end">End date and time *</label><input id="event-end" type="datetime-local" min={draft.start_datetime || minDate} className={fieldClass} required value={draft.end_datetime} onChange={(e) => setField("end_datetime", e.target.value)} /></div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label className={labelClass} htmlFor="event-category">Event category</label><select id="event-category" className={fieldClass} value={draft.category_id} onChange={(e) => setField("category_id", Number(e.target.value))}><option value={0}>Choose a category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
+                <div className="sm:col-span-2">
+                  <span className={labelClass}>Event type</span>
+                  <p className="mb-2 text-xs text-muted-foreground">Select all event types that apply. These options come from the WordPress event_type taxonomy.</p>
+                  {loadingCategories ? <p className="text-sm text-muted-foreground">Loading event types…</p> : eventTypes.length ? <div className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-2 lg:grid-cols-3">{eventTypes.map((eventType) => <label key={eventType.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 rounded border-input accent-primary" checked={draft.event_type_ids.includes(eventType.id)} onChange={(e) => setField("event_type_ids", e.target.checked ? [...draft.event_type_ids, eventType.id] : draft.event_type_ids.filter((id) => id !== eventType.id))} /><span>{eventType.parent ? "↳ " : ""}{eventType.name}</span></label>)}</div> : <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">No event types are currently available in WordPress.</p>}
+                </div>
                 <div><label className={labelClass} htmlFor="event-capacity">Capacity (0 = unlimited)</label><input id="event-capacity" type="number" min={0} step={1} className={fieldClass} value={draft.capacity} onChange={(e) => setField("capacity", e.target.value)} /></div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -315,12 +398,35 @@ function EditEventPage() {
                   <div className="mb-3 flex items-center justify-between"><span className="text-sm font-semibold">Ticket type {index + 1}</span><Button type="button" variant="ghost" size="sm" disabled={tickets.length === 1} onClick={() => setTickets((current) => current.filter((_, i) => i !== index))}><Trash2 className="mr-1 size-3.5" /> Remove</Button></div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div><label className={labelClass}>Ticket name *</label><input className={fieldClass} required maxLength={100} value={ticket.name} onChange={(e) => updateTicket(index, "name", e.target.value)} /></div>
-                    <div><label className={labelClass}>Price (INR ₹)</label><input className={fieldClass} type="number" min={0} step="0.01" required value={ticket.price} onChange={(e) => updateTicket(index, "price", e.target.value)} /></div>
+                    <div><label className={labelClass}>Price (INR ₹)</label><input className={fieldClass} type="number" min={0} step="0.01" required={!ticket.enquire} disabled={ticket.enquire} value={ticket.enquire ? "" : ticket.price} placeholder={ticket.enquire ? "Price on enquiry" : "Enter ticket price"} onChange={(e) => updateTicket(index, "price", e.target.value)} /></div>
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ticket.enquire} onChange={(e) => updateTicket(index, "enquire", e.target.checked)} className="size-4 rounded border-input accent-primary" /> Price not disclosed — show Enquire / Call</label>
                     <div><label className={labelClass}>Quantity offered *</label><input className={fieldClass} type="number" min={1} step={1} required value={ticket.quantity} onChange={(e) => updateTicket(index, "quantity", e.target.value)} /></div>
                     <div><label className={labelClass}>Minimum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.min_per_order} onChange={(e) => updateTicket(index, "min_per_order", e.target.value)} /></div>
                     <div><label className={labelClass}>Maximum per order</label><input className={fieldClass} type="number" min={1} max={100} value={ticket.max_per_order} onChange={(e) => updateTicket(index, "max_per_order", e.target.value)} /></div>
+                    <div className="sm:col-span-2"><label className={labelClass}>Ticket description / inclusions</label><textarea className={fieldClass} rows={3} maxLength={2000} value={ticket.description} onChange={(e) => updateTicket(index, "description", e.target.value)} placeholder={"Entry inclusions\nAccess details\nFood and drink information"} /></div>
+                    <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={ticket.fast_filling} onChange={(e) => updateTicket(index, "fast_filling", e.target.checked)} className="size-4 rounded border-input accent-primary" /> Show Fast Filling badge on this ticket</label>
                   </div>
                 </div>)}</div>
+                <div className="mt-3 flex justify-start"><Button type="button" variant="outline" size="sm" disabled={tickets.length >= 20} onClick={() => setTickets((current) => [...current, { ...blankTicket(), name: "" }])}><Plus className="mr-1 size-4" /> Add ticket</Button></div>
+              </div>
+              <div className="border-t border-border pt-4">
+                <div><h3 className="font-semibold">External booking sites</h3><p className="mt-1 text-xs text-muted-foreground">Select the platforms where this event is listed. Each selected platform will appear as a logo link on the public event page.</p></div>
+                <div className="mt-3 space-y-3">
+                  {bookingSites.map((site) => <div key={site.id} className="rounded-xl border border-border p-3">
+                    <label className="flex items-center gap-3">
+                      <input type="checkbox" checked={site.enabled} onChange={(e) => updateBookingSite(site.id, { enabled: e.target.checked })} className="size-4 rounded border-input accent-primary" />
+                      {site.logo_url && <img src={site.logo_url} alt="" className="h-8 w-20 rounded object-contain" />}
+                      <span className="text-sm font-medium">{site.custom ? (site.name || "Custom booking site") : site.name}</span>
+                    </label>
+                    {site.enabled && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {site.custom && <div><label className={labelClass}>Booking site name *</label><input className={fieldClass} value={site.name} onChange={(e) => updateBookingSite(site.id, { name: e.target.value })} placeholder="Booking platform name" /></div>}
+                      <div className={site.custom ? "" : "sm:col-span-2"}><label className={labelClass}>Event page URL *</label><input className={fieldClass} type="url" required value={site.url} onChange={(e) => updateBookingSite(site.id, { url: e.target.value })} placeholder="https://..." /></div>
+                      {site.custom && <div><label className={labelClass}>Booking site logo *</label><input className={fieldClass} type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => updateBookingSite(site.id, { logoFile: e.target.files?.[0] ?? null })} /><p className="mt-1 text-xs text-muted-foreground">{site.logoFile?.name || (site.logo_url ? "Existing logo retained" : "PNG, JPG or WebP · max 1 MB")}</p></div>}
+                      {site.custom && <div className="flex items-end"><Button type="button" variant="ghost" size="sm" onClick={() => setBookingSites((current) => current.filter((item) => item.id !== site.id))}><Trash2 className="mr-1 size-4" /> Remove site</Button></div>}
+                    </div>}
+                  </div>)}
+                </div>
+                <Button type="button" variant="outline" size="sm" className="mt-3" onClick={addCustomBookingSite}><Plus className="mr-1 size-4" /> Add booking site</Button>
               </div>
               <div className="flex flex-wrap justify-between gap-3"><Button type="button" variant="outline" onClick={() => setStep(1)}><ChevronLeft className="mr-2 size-4" /> Back</Button><Button type="button" onClick={() => { if (validStep(2)) setStep(3); }}>Next: Policies & organiser <ChevronRight className="ml-2 size-4" /></Button></div>
             </section>
@@ -334,12 +440,22 @@ function EditEventPage() {
                 <div><label className={labelClass} htmlFor="organizer-email">Organiser email *</label><input id="organizer-email" type="email" className={fieldClass} required maxLength={254} value={draft.organizer_email} onChange={(e) => setField("organizer_email", e.target.value)} /></div>
                 <div><label className={labelClass} htmlFor="organizer-phone">Organiser phone</label><input id="organizer-phone" type="tel" className={fieldClass} maxLength={40} value={draft.organizer_phone} onChange={(e) => setField("organizer_phone", e.target.value)} /></div>
               </div></div>
-              <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground"><ShieldCheck className="mr-2 inline size-4" />Your event will be saved as Pending review. The Xplore Pondy team must approve it before it appears publicly. Paid checkout is not enabled yet.</div>
+              <div className="border-t border-border pt-4">
+                <h3 className="font-semibold">Event social media links <span className="font-normal text-xs text-muted-foreground">(optional)</span></h3>
+                <p className="mt-1 text-xs text-muted-foreground">Add the official social profiles for this event. Visitors can use these links to follow event updates.</p>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  <div><label className={labelClass} htmlFor="event-instagram">Instagram</label><input id="event-instagram" type="url" className={fieldClass} maxLength={2048} value={draft.instagram_url} onChange={(e) => setField("instagram_url", e.target.value)} placeholder="https://www.instagram.com/your-event" /></div>
+                  <div><label className={labelClass} htmlFor="event-facebook">Facebook</label><input id="event-facebook" type="url" className={fieldClass} maxLength={2048} value={draft.facebook_url} onChange={(e) => setField("facebook_url", e.target.value)} placeholder="https://www.facebook.com/your-event" /></div>
+                  <div><label className={labelClass} htmlFor="event-youtube">YouTube</label><input id="event-youtube" type="url" className={fieldClass} maxLength={2048} value={draft.youtube_url} onChange={(e) => setField("youtube_url", e.target.value)} placeholder="https://www.youtube.com/@your-channel" /></div>
+                  <div><label className={labelClass} htmlFor="event-tiktok">TikTok</label><input id="event-tiktok" type="url" className={fieldClass} maxLength={2048} value={draft.tiktok_url} onChange={(e) => setField("tiktok_url", e.target.value)} placeholder="https://www.tiktok.com/@your-account" /></div>
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground"><ShieldCheck className="mr-2 inline size-4" />Your changes will be submitted for Administrator approval. The currently published event will remain visible while your changes are reviewed; approved changes will then replace the live version. Paid checkout is not enabled yet.</div>
               <div className="flex flex-wrap justify-between gap-3"><Button type="button" variant="outline" onClick={() => setStep(2)}><ChevronLeft className="mr-2 size-4" /> Back</Button><Button type="submit" disabled={saving || loadingCategories || loadingEvent || !existingEvent}>{saving ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Upload className="mr-2 size-4" />}{saving ? "Submitting changes…" : "Submit changes for review"}</Button></div>
             </section>
           </form>
         </>
       )}
-    </main>
+    </div></PartnerEventEditLayout>
   );
 }
