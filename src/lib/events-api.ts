@@ -141,7 +141,7 @@ export const fetchXploreEvents = createServerFn({ method: "GET" })
 
 
 export type EventAccountItem = {
-  id: number; access_role?: "owner" | "moderator"; title?: string; slug?: string; status?: string; review_status?: string; url?: string; start_datetime?: string; end_datetime?: string;
+  id: number; access_role?: "owner" | "moderator"; owner_email?: string; moderator_emails?: string[]; title?: string; slug?: string; status?: string; review_status?: string; url?: string; start_datetime?: string; end_datetime?: string;
   description?: string; venue_name?: string; venue_address?: string; event_mode?: string; ticketing_mode?: string; capacity?: number;
   organizer_name?: string; organizer_email?: string; organizer_phone?: string; things_to_know?: string; terms_and_conditions?: string;
   cover_image?: string; gallery_images?: string[];
@@ -256,6 +256,13 @@ export const updateEventModerators = createServerFn({ method: "POST" })
   .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; moderator_emails: string[]; message: string }>(
     `my-events/${data.id}/moderators`, data.email, data.identityToken,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), moderator_emails: data.moderatorEmails }) },
+  ));
+
+export const adminAssignEventAccess = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), userEmail: z.string().trim().email(), access: z.enum(["owner", "moderator"]) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; access: "owner" | "moderator"; user_email: string; owner_email: string; moderator_emails: string[]; message: string }>(
+    `admin/events/${data.id}/assign-access`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), user_email: data.userEmail.trim().toLowerCase(), access: data.access }) },
   ));
 
 export const fetchMyEvents = createServerFn({ method: "GET" })
