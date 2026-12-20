@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { checkInOwnerTableReservationTicket, fetchTableReservationOwnerDashboard, fetchWpOwnerExperienceBookingRequests, updateWpOwnerExperienceBookingRequestStatus, updateTableReservationOwnerStatus, type ExperienceBookingRequest, type TableReservationOwnerDashboard } from "@/lib/wp-api";
 import { assignAdminListing, fetchAdminListings, fetchAdminStatisticsListings, fetchOwnerListings } from "@/lib/owner-listings";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventBookings, fetchAdminEventSubmissions, fetchEventTypes, moderateEventSubmission, updateAdminEventBooking, updateAdminEventTypes, type AdminEventBookingItem, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem, type EventTypeOption } from "@/lib/events-api";
+import { checkInOwnerEventTicket, fetchMyEvents, fetchMyOwnedEventBookings, updateMyOwnedEventBookingStatus, fetchAdminEventBookings, fetchAdminEventSubmissions, fetchEventTypes, moderateEventSubmission, updateAdminEventBooking, updateAdminEventTypes, adminAssignEventAccess, type AdminEventBookingItem, type AdminEventSubmission, type EventAccountItem, type EventOwnerBookingItem, type EventTypeOption } from "@/lib/events-api";
 import { checkInOwnerExperienceTicket, fetchMyExperiences, type ExperienceAccountItem } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
 import { formatDisplayDate, formatDisplayTime, formatDisplayDateTime } from "@/lib/date-time-format";
@@ -578,6 +578,9 @@ function ListingOwnerDashboardPage() {
   const [adminEventSubmissionsError, setAdminEventSubmissionsError] = useState("");
   const [moderatingEventId, setModeratingEventId] = useState<number | null>(null);
   const [updatingEventBookingId, setUpdatingEventBookingId] = useState<number | null>(null);
+  const [eventAssignmentEmails, setEventAssignmentEmails] = useState<Record<number, string>>({});
+  const [eventAssignmentAccess, setEventAssignmentAccess] = useState<Record<number, "owner" | "moderator">>({});
+  const [assigningEventAccessId, setAssigningEventAccessId] = useState<number | null>(null);
   const [expandedAdminEventId, setExpandedAdminEventId] = useState<number | null>(null);
   const [previewAdminEventId, setPreviewAdminEventId] = useState<number | null>(null);
 
@@ -1978,6 +1981,30 @@ function ListingOwnerDashboardPage() {
                         {event.capacity > 0 && <span className="rounded-full bg-background/70 px-3 py-1.5 text-xs text-muted-foreground">Capacity: {event.capacity}</span>}
                       </div>
                       {event.ticket_types?.length > 0 && <div className="mt-3 rounded-xl border border-border/70 bg-background/40 p-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Ticket options</p><span className="text-xs text-muted-foreground">{event.ticket_types.length} ticket types</span></div><div className="flex flex-wrap gap-2">{event.ticket_types.slice(0, 4).map((ticket, index) => <span key={ticket.name + index} className="rounded-lg border border-border/70 bg-card px-3 py-2 text-xs"><strong>{ticket.name}</strong><span className="ml-2 text-muted-foreground">{ticket.price > 0 ? `₹${ticket.price.toLocaleString("en-IN")}` : "Free"}</span></span>)}{event.ticket_types.length > 4 && <span className="self-center text-xs text-muted-foreground">+{event.ticket_types.length - 4} more</span>}</div></div>}
+                      {isAdministrator && <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-3">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold uppercase tracking-wide text-primary">Administrator · Event ownership</p><p className="text-xs text-muted-foreground">Current owner: {event.owner_email || "Not available"}</p></div>
+                        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={async (submitEvent) => {
+                          submitEvent.preventDefault();
+                          const userEmail = (eventAssignmentEmails[event.id] ?? event.organizer_email ?? "").trim().toLowerCase();
+                          const access = eventAssignmentAccess[event.id] ?? "owner";
+                          if (!userEmail) { toast.error("Enter the organiser's WordPress account email."); return; }
+                          setAssigningEventAccessId(event.id);
+                          try {
+                            const result = await adminAssignEventAccess({ data: { id: event.id, email, ...(identityToken ? { identityToken } : {}), userEmail, access } });
+                            const refreshed = await fetchMyEvents({ data: { email, ...(identityToken ? { identityToken } : {}) } });
+                            setEvents(refreshed.items ?? []);
+                            setEventAssignmentEmails((current) => ({ ...current, [event.id]: "" }));
+                            toast.success(result.message || "Event access updated.");
+                          } catch (reason) {
+                            toast.error(reason instanceof Error ? reason.message : "Could not assign event access.");
+                          } finally { setAssigningEventAccessId(null); }
+                        }}>
+                          <input type="email" required aria-label={`Organiser WordPress email for ${event.title}`} placeholder="Organiser WordPress email" value={eventAssignmentEmails[event.id] ?? event.organizer_email ?? ""} onChange={(inputEvent) => setEventAssignmentEmails((current) => ({ ...current, [event.id]: inputEvent.target.value }))} className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm" />
+                          <select aria-label={`Access level for ${event.title}`} value={eventAssignmentAccess[event.id] ?? "owner"} onChange={(selectEvent) => setEventAssignmentAccess((current) => ({ ...current, [event.id]: selectEvent.target.value as "owner" | "moderator" }))} className="h-9 rounded-lg border border-border bg-background px-3 text-sm"><option value="owner">Full owner access</option><option value="moderator">Moderator access</option></select>
+                          <Button size="sm" type="submit" disabled={assigningEventAccessId === event.id}>{assigningEventAccessId === event.id ? "Assigning…" : "Assign access"}</Button>
+                        </form>
+                        <p className="mt-2 text-xs text-muted-foreground">Full owner access transfers the event to the organiser's WordPress account. Moderator access allows editing and submitting changes for approval.</p>
+                      </div>}
                       {event.description && <p className="mt-3 line-clamp-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.description.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}</p>}
                     </article>
                   ))}
