@@ -141,7 +141,7 @@ export const fetchXploreEvents = createServerFn({ method: "GET" })
 
 
 export type EventAccountItem = {
-  id: number; title?: string; slug?: string; status?: string; review_status?: string; url?: string; start_datetime?: string; end_datetime?: string;
+  id: number; access_role?: "owner" | "moderator"; title?: string; slug?: string; status?: string; review_status?: string; url?: string; start_datetime?: string; end_datetime?: string;
   description?: string; venue_name?: string; venue_address?: string; event_mode?: string; ticketing_mode?: string; capacity?: number;
   organizer_name?: string; organizer_email?: string; organizer_phone?: string; things_to_know?: string; terms_and_conditions?: string;
   cover_image?: string; gallery_images?: string[];
@@ -251,6 +251,13 @@ export const moderateEventSubmission = createServerFn({ method: "POST" })
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), decision: data.decision }) },
   ));
 
+export const updateEventModerators = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), moderatorEmails: z.array(z.string().trim().email().max(254)).max(10) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; moderator_emails: string[]; message: string }>(
+    `my-events/${data.id}/moderators`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), moderator_emails: data.moderatorEmails }) },
+  ));
+
 export const fetchMyEvents = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: EventAccountItem[] }>("my-events", data.email, data.identityToken));
@@ -349,7 +356,7 @@ export const submitEventFromApp = createServerFn({ method: "POST" })
 export type EditableTicket = { name: string; price: number; enquire: boolean; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean };
 export type EditableGalleryImage = { id: number; url: string; thumbnail: string; alt: string };
 export type EditableEvent = {
-  id: number; title: string; description: string; status: string; published_status?: string; review_status?: string;
+  id: number; access_role?: "owner" | "moderator"; moderator_emails?: string[]; title: string; description: string; status: string; published_status?: string; review_status?: string;
   start_datetime: string; end_datetime: string; venue_name: string; venue_address: string;
   venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external";
