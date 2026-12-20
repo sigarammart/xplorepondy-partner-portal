@@ -7,6 +7,7 @@ import { useAppLoggedIn } from "@/lib/app-session";
 import { fetchEventCategories, fetchEventTypes, searchEventPlaces, fetchMyEventForEdit, updateMyEvent, type EventCategoryOption, type EventTypeOption, type EventPlaceOption, type NewEventPayload, type EditableEvent } from "@/lib/events-api";
 import { useSession } from "@/store/session";
 import { PartnerEventEditLayout } from "@/components/partner-event-edit-layout";
+import { EventModeratorsManager } from "@/components/event-moderators-manager";
 
 export const Route = createFileRoute("/my-events/$eventId/edit")({ component: EditEventPage });
 
@@ -342,6 +343,8 @@ function EditEventPage() {
         </section>
       ) : (
         <>
+          {existingEvent?.access_role === "owner" && <EventModeratorsManager eventId={eventIdNumber} email={email} identityToken={identityToken ?? undefined} initialEmails={existingEvent.moderator_emails ?? []} />}
+          {existingEvent?.access_role === "moderator" && <div className="mt-5 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm"><strong>Event Moderator access</strong><p className="mt-1 text-muted-foreground">You can edit event information and submit changes for approval. Organiser ownership, ticket pricing, payment settings and booking links are controlled by the event owner.</p></div>}
           {error && <div role="alert" className="mt-5 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">{error}</div>}
           {(loadingCategories || loadingEvent) && <div className="mt-5 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> {loadingEvent ? "Loading event details…" : "Loading event categories…"}</div>}
           <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
