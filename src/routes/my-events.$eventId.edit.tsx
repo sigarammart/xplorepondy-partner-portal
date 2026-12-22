@@ -26,7 +26,7 @@ type FormDraft = {
   title: string; description: string; start_datetime: string; end_datetime: string;
   venue_name: string; venue_address: string; venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; event_type_ids: number[]; capacity: string;
-  organizer_name: string; organizer_email: string; organizer_phone: string; instagram_url: string; facebook_url: string; youtube_url: string; tiktok_url: string; things_to_know: string; terms_and_conditions: string;
+  organizer_name: string; organizer_email: string; organizer_phone: string; instagram_url: string; facebook_url: string; youtube_url: string; twitter_url: string; things_to_know: string; terms_and_conditions: string;
 };
 const blankTicket = (): TicketDraft => ({ name: "General", price: "0", enquire: false, quantity: "1", min_per_order: "1", max_per_order: "10", description: "", fast_filling: false });
 const localDateTime = () => {
@@ -99,7 +99,7 @@ function EditEventPage() {
     title: "", description: "", start_datetime: "", end_datetime: "",
     venue_name: "", venue_address: "", venue_listing_id: 0, venue_latitude: null, venue_longitude: null,
     event_mode: "in_person", ticketing_mode: "free", category_id: 0, event_type_ids: [], capacity: "0",
-    organizer_name: displayName, organizer_email: email, organizer_phone: "", instagram_url: "", facebook_url: "", youtube_url: "", tiktok_url: "", things_to_know: "", terms_and_conditions: "",
+    organizer_name: displayName, organizer_email: email, organizer_phone: "", instagram_url: "", facebook_url: "", youtube_url: "", twitter_url: "", things_to_know: "", terms_and_conditions: "",
   });
 
   useEffect(() => {
@@ -136,7 +136,7 @@ function EditEventPage() {
           ticketing_mode: result.ticketing_mode || "free", category_id: result.category_id || 0, event_type_ids: result.event_type_ids || [],
           capacity: String(result.capacity ?? 0), organizer_name: result.organizer_name,
           organizer_email: result.organizer_email, organizer_phone: result.organizer_phone,
-          instagram_url: result.social_links?.instagram || "", facebook_url: result.social_links?.facebook || "", youtube_url: result.social_links?.youtube || "", tiktok_url: result.social_links?.tiktok || "",
+          instagram_url: result.social_links?.instagram || "", facebook_url: result.social_links?.facebook || "", youtube_url: result.social_links?.youtube || "", twitter_url: result.social_links?.twitter || "",
           things_to_know: result.things_to_know || "", terms_and_conditions: result.terms_and_conditions || "",
         });
         setTickets((result.ticket_types?.length ? result.ticket_types : [blankTicket()]).map((ticket) => ({
@@ -290,7 +290,7 @@ function EditEventPage() {
         organizer_name: draft.organizer_name.trim(),
         organizer_email: draft.organizer_email.trim(),
         organizer_phone: draft.organizer_phone.trim(),
-        social_links: { instagram: draft.instagram_url.trim(), facebook: draft.facebook_url.trim(), youtube: draft.youtube_url.trim(), tiktok: draft.tiktok_url.trim() },
+        social_links: { instagram: draft.instagram_url.trim(), facebook: draft.facebook_url.trim(), youtube: draft.youtube_url.trim(), twitter: draft.twitter_url.trim() },
         things_to_know: draft.things_to_know,
         terms_and_conditions: draft.terms_and_conditions,
         booking_sites: bookingSitePayload,
@@ -450,7 +450,7 @@ function EditEventPage() {
                   <div><label className={labelClass} htmlFor="event-instagram">Instagram</label><input id="event-instagram" type="url" className={fieldClass} maxLength={2048} value={draft.instagram_url} onChange={(e) => setField("instagram_url", e.target.value)} placeholder="https://www.instagram.com/your-event" /></div>
                   <div><label className={labelClass} htmlFor="event-facebook">Facebook</label><input id="event-facebook" type="url" className={fieldClass} maxLength={2048} value={draft.facebook_url} onChange={(e) => setField("facebook_url", e.target.value)} placeholder="https://www.facebook.com/your-event" /></div>
                   <div><label className={labelClass} htmlFor="event-youtube">YouTube</label><input id="event-youtube" type="url" className={fieldClass} maxLength={2048} value={draft.youtube_url} onChange={(e) => setField("youtube_url", e.target.value)} placeholder="https://www.youtube.com/@your-channel" /></div>
-                  <div><label className={labelClass} htmlFor="event-tiktok">TikTok</label><input id="event-tiktok" type="url" className={fieldClass} maxLength={2048} value={draft.tiktok_url} onChange={(e) => setField("tiktok_url", e.target.value)} placeholder="https://www.tiktok.com/@your-account" /></div>
+                  <div><label className={labelClass} htmlFor="event-twitter">X (Twitter)</label><input id="event-twitter" type="url" className={fieldClass} maxLength={2048} value={draft.twitter_url} onChange={(e) => setField("twitter_url", e.target.value)} placeholder="https://www.twitter.com/@your-account" /></div>
                 </div>
               </div>
               <div className="rounded-xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground"><ShieldCheck className="mr-2 inline size-4" />Your changes will be submitted for Administrator approval. The currently published event will remain visible while your changes are reviewed; approved changes will then replace the live version. Paid checkout is not enabled yet.</div>
