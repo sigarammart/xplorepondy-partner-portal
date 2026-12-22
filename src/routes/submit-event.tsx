@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { RichTextDescription } from "@/components/rich-text-description";
 import { useAppLoggedIn } from "@/lib/app-session";
-import { fetchEventCategories, fetchEventTypes, searchEventPlaces, submitEventFromApp, type EventCategoryOption, type EventTypeOption, type EventPlaceOption, type NewEventPayload } from "@/lib/events-api";
+import { fetchEventCategories, fetchEventTypes, fetchVenueTypes, searchEventPlaces, submitEventFromApp, type EventCategoryOption, type EventTypeOption, type EventPlaceOption, type NewEventPayload } from "@/lib/events-api";
 import { useSession } from "@/store/session";
 
 export const Route = createFileRoute("/submit-event")({ component: SubmitEventPage });
@@ -24,7 +24,7 @@ const blankBookingSites = (): BookingSiteDraft[] => BOOKING_SITE_PRESETS.map((si
 type FormDraft = {
   title: string; description: string; start_datetime: string; end_datetime: string;
   venue_name: string; venue_address: string; venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
-  event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_id: number; event_type_ids: number[]; capacity: string;
+  event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external"; category_ids: number[]; event_type_ids: number[]; venue_type_ids: number[]; capacity: string;
   organizer_name: string; organizer_email: string; organizer_phone: string; instagram_url: string; facebook_url: string; youtube_url: string; twitter_url: string; things_to_know: string; terms_and_conditions: string;
 };
 const ORGANIZER_TERMS_VERSION = "2026-12-19";
@@ -54,6 +54,7 @@ function SubmitEventPage() {
   const [step, setStep] = useState(1);
   const [categories, setCategories] = useState<EventCategoryOption[]>([]);
   const [eventTypes, setEventTypes] = useState<EventTypeOption[]>([]);
+  const [venueTypes, setVenueTypes] = useState<EventTypeOption[]>([]);
   const [placeQuery, setPlaceQuery] = useState("");
   const [places, setPlaces] = useState<EventPlaceOption[]>([]);
   const [placeLoading, setPlaceLoading] = useState(false);
@@ -70,7 +71,7 @@ function SubmitEventPage() {
   const [draft, setDraft] = useState<FormDraft>({
     title: "", description: "", start_datetime: "", end_datetime: "",
     venue_name: "", venue_address: "", venue_listing_id: 0, venue_latitude: null, venue_longitude: null,
-    event_mode: "in_person", ticketing_mode: "free", category_id: 0, event_type_ids: [], capacity: "0",
+    event_mode: "in_person", ticketing_mode: "free", category_ids: [], event_type_ids: [], venue_type_ids: [], capacity: "0",
     organizer_name: displayName, organizer_email: email, organizer_phone: "", instagram_url: "", facebook_url: "", youtube_url: "", twitter_url: "", things_to_know: "", terms_and_conditions: "",
   });
 
@@ -80,11 +81,13 @@ function SubmitEventPage() {
     Promise.all([
       fetchEventCategories({ data: { email, identityToken: identityToken ?? undefined } }),
       fetchEventTypes({ data: { email, identityToken: identityToken ?? undefined } }),
+      fetchVenueTypes({ data: { email, identityToken: identityToken ?? undefined } }),
     ])
-      .then(([categoryResult, typeResult]) => {
+      .then(([categoryResult, typeResult, venueTypeResult]) => {
         if (!active) return;
         setCategories(categoryResult.items ?? []);
         setEventTypes(typeResult.items ?? []);
+        setVenueTypes(venueTypeResult.items ?? []);
       })
       .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load event categories and types."); })
       .finally(() => { if (active) setLoadingCategories(false); });
@@ -220,8 +223,9 @@ function SubmitEventPage() {
         venue_longitude: draft.venue_longitude,
         event_mode: draft.event_mode,
         ticketing_mode: draft.ticketing_mode,
-        category_id: draft.category_id,
+        category_ids: draft.category_ids,
         event_type_ids: draft.event_type_ids,
+        venue_type_ids: draft.venue_type_ids,
         capacity: Math.max(0, Number(draft.capacity) || 0),
         organizer_name: draft.organizer_name.trim(),
         organizer_email: draft.organizer_email.trim(),
@@ -302,13 +306,13 @@ function SubmitEventPage() {
                 <div><label className={labelClass} htmlFor="event-end">End date and time *</label><input id="event-end" type="datetime-local" min={draft.start_datetime || minDate} className={fieldClass} required value={draft.end_datetime} onChange={(e) => setField("end_datetime", e.target.value)} /></div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div><label className={labelClass} htmlFor="event-category">Event category</label><select id="event-category" className={fieldClass} value={draft.category_id} onChange={(e) => setField("category_id", Number(e.target.value))}><option value={0}>Choose a category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
+                <div className="sm:col-span-2"><span className={labelClass}>Event categories</span><p className="mb-2 text-xs text-muted-foreground">Select all categories that apply.</p>{loadingCategories ? <p className="text-sm text-muted-foreground">Loading categories…</p> : categories.length ? <div className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-2 lg:grid-cols-3">{categories.map((category) => <label key={category.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 rounded border-input accent-primary" checked={draft.category_ids.includes(category.id)} onChange={(e) => setField("category_ids", e.target.checked ? [...draft.category_ids, category.id] : draft.category_ids.filter((id) => id !== category.id))} /><span>{category.name}</span></label>)}</div> : <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">No event categories are currently available.</p>}</div>
                 <div className="sm:col-span-2">
                   <span className={labelClass}>Event type</span>
                   <p className="mb-2 text-xs text-muted-foreground">Select all event types that apply. These options come from the WordPress event_type taxonomy.</p>
                   {loadingCategories ? <p className="text-sm text-muted-foreground">Loading event types…</p> : eventTypes.length ? <div className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-2 lg:grid-cols-3">{eventTypes.map((eventType) => <label key={eventType.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 rounded border-input accent-primary" checked={draft.event_type_ids.includes(eventType.id)} onChange={(e) => setField("event_type_ids", e.target.checked ? [...draft.event_type_ids, eventType.id] : draft.event_type_ids.filter((id) => id !== eventType.id))} /><span>{eventType.parent ? "↳ " : ""}{eventType.name}</span></label>)}</div> : <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">No event types are currently available in WordPress.</p>}
                 </div>
-                <div><label className={labelClass} htmlFor="event-capacity">Capacity (0 = unlimited)</label><input id="event-capacity" type="number" min={0} step={1} className={fieldClass} value={draft.capacity} onChange={(e) => setField("capacity", e.target.value)} /></div>
+                <div className="sm:col-span-2"><span className={labelClass}>Venue types</span><p className="mb-2 text-xs text-muted-foreground">Select all venue types that apply.</p>{loadingCategories ? <p className="text-sm text-muted-foreground">Loading venue types…</p> : venueTypes.length ? <div className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-2 lg:grid-cols-3">{venueTypes.map((venueType) => <label key={venueType.id} className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 rounded border-input accent-primary" checked={draft.venue_type_ids.includes(venueType.id)} onChange={(e) => setField("venue_type_ids", e.target.checked ? [...draft.venue_type_ids, venueType.id] : draft.venue_type_ids.filter((id) => id !== venueType.id))} /><span>{venueType.name}</span></label>)}</div> : <p className="rounded-xl border border-dashed border-border p-3 text-sm text-muted-foreground">No venue types are currently available in WordPress.</p>}</div><div><label className={labelClass} htmlFor="event-capacity">Capacity (0 = unlimited)</label><input id="event-capacity" type="number" min={0} step={1} className={fieldClass} value={draft.capacity} onChange={(e) => setField("capacity", e.target.value)} /></div>
               </div>
               <div role="note" aria-label="Important event image branding policy" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
                 <p className="font-semibold">Important</p>
