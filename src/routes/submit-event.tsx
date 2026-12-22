@@ -397,7 +397,7 @@ function SubmitEventPage() {
                    <div><label className={labelClass} htmlFor="event-twitter">X (Twitter)</label><input id="event-twitter" type="url" className={fieldClass} maxLength={2048} value={draft.twitter_url} onChange={(e) => setField("twitter_url", e.target.value)} placeholder="https://x.com/your-event" /></div>
                  </div>
                </div>
-              </div></div>
+              </div>
               <section aria-labelledby="organizer-agreement-heading" className="space-y-3 border-t border-border pt-5">
                 <div><h3 id="organizer-agreement-heading" className="font-display text-lg font-semibold">Event Organizer Terms &amp; Conditions <span className="text-destructive">*</span></h3><p className="mt-1 text-sm text-muted-foreground">Please read the agreement. Acceptance is required before your event can be submitted.</p></div>
                 <div tabIndex={0} aria-label="Event Organizer Terms and Conditions" className="max-h-80 overflow-y-auto rounded-xl border border-border bg-muted/30 p-4 text-sm leading-6 whitespace-pre-wrap">{ORGANIZER_TERMS_TEXT}</div>
