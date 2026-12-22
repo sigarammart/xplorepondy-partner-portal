@@ -284,8 +284,9 @@ export type NewEventPayload = {
   venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid";
   ticketing_mode: "free" | "paid" | "external";
-  category_id: number;
+  category_ids: number[];
   event_type_ids: number[];
+  venue_type_ids: number[];
   capacity: number;
   organizer_name: string;
   organizer_email: string;
@@ -302,6 +303,10 @@ export type NewEventPayload = {
 export const fetchEventCategories = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: EventCategoryOption[] }>("event-categories", data.email, data.identityToken));
+
+export const fetchVenueTypes = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: EventTypeOption[] }>("venue-types", data.email, data.identityToken));
 
 export const fetchEventTypes = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
@@ -326,8 +331,9 @@ const newEventSchema = z.object({
   venue_longitude: z.number().min(-180).max(180).nullable(),
   event_mode: z.enum(["in_person", "online", "hybrid"]),
   ticketing_mode: z.enum(["free", "paid", "external"]),
-  category_id: z.number().int().nonnegative(),
+  category_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
+  venue_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   capacity: z.number().int().min(0).max(1000000),
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
@@ -367,7 +373,7 @@ export type EditableEvent = {
   start_datetime: string; end_datetime: string; venue_name: string; venue_address: string;
   venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external";
-  category_id: number; event_type_ids: number[]; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string; social_links?: { instagram: string; facebook: string; youtube: string; twitter: string };
+  category_ids: number[]; category_id?: number; event_type_ids: number[]; venue_type_ids: number[]; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string; social_links?: { instagram: string; facebook: string; youtube: string; twitter: string };
   things_to_know: string; terms_and_conditions: string; cover_image: string;
   gallery_images: EditableGalleryImage[]; ticket_types: EditableTicket[]; booking_sites: { name: string; url: string; logo_url: string }[];
 };
@@ -384,8 +390,9 @@ const eventEditFields = {
   venue_longitude: z.number().min(-180).max(180).nullable(),
   event_mode: z.enum(["in_person", "online", "hybrid"]),
   ticketing_mode: z.enum(["free", "paid", "external"]),
-  category_id: z.number().int().nonnegative(),
+  category_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
+  venue_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   capacity: z.number().int().min(0).max(1000000),
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
