@@ -437,7 +437,7 @@ export const fetchAdminListingDetail = createServerFn({ method: "GET" })
     // gets its content, registered meta fields, and taxonomy terms—not only
     // the summary fields returned by the paginated administrator directory.
     return ownerRequest(
-      `/wp-json/wp/v2/listing/${listingId}?context=edit&_embed=1`,
+      `/wp-json/wp/v2/listing/${listingId}?_embed=1`,
       "GET",
       undefined,
       { email, identityToken },
