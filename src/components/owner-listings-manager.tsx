@@ -355,28 +355,36 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   async function startEdit(item: OwnerManagedListing) {
     setFormError("");
     let source = item;
-    // The administrator directory endpoint is intentionally compact. Fetch the
-    // full WordPress REST record before opening the editor, otherwise only title
-    // and listing ID are present and every editable field appears blank.
-    if (isAdministrator && (!item.fields || Object.keys(item.fields).length === 0)) {
+    // Always load the full WordPress record for administrator edits. The
+    // admin directory response may contain a partial `fields` object:
+    // checking only whether it is non-empty skips the detail fetch and leaves
+    // content, hours and other metadata unpopulated in the editor.
+    if (isAdministrator) {
       try {
         const raw = await fetchAdminListingDetail({ data: { listingId: item.id, ...ownerIdentity } }) as {
           id?: number;
-          title?: string | { rendered?: string };
-          content?: string | { rendered?: string };
-          excerpt?: string | { rendered?: string };
+          title?: string | { rendered?: string; raw?: string };
+          content?: string | { rendered?: string; raw?: string };
+          excerpt?: string | { rendered?: string; raw?: string };
           link?: string;
           meta?: Record<string, unknown>;
           _embedded?: Record<string, Array<Array<{ id: number; name: string; slug: string; taxonomy?: string }>>>;
+          [key: string]: unknown;
         };
         const meta = raw.meta ?? {};
-        const valueFor = (key: string): unknown => meta[key] ?? meta[`_${key}`] ?? meta[key.replace(/^_/, "")] ?? "";
+        const valueFor = (key: string): unknown => {
+          const candidates = [meta[key], meta[`_${key}`], meta[key.replace(/^_/, "")]];
+          return candidates.find((value) => value !== undefined && value !== null && value !== "") ?? "";
+        };
+        // Prefer real REST meta values, falling back to any fields that the
+        // admin-list endpoint happened to include.
         const fields: Record<string, unknown> = { ...(item.fields ?? {}) };
-        for (const key of Object.keys(emptyListingFields())) fields[key] = valueFor(key);
+        for (const key of Object.keys(emptyListingFields())) {
+          const metaValue = valueFor(key);
+          if (metaValue !== "") fields[key] = metaValue;
+          else if (fields[key] === undefined || fields[key] === null) fields[key] = "";
+        }
         const taxonomyTerms: Record<string, Array<{ id: number; name: string; slug: string }>> = {};
-        // WordPress _embedded contains several shapes (authors, featured
-        // media, terms, etc.). Only wp:term is a nested array; iterating every
-        // embedded property as term groups throws "t is not iterable".
         const embeddedTerms = raw._embedded?.["wp:term"];
         if (Array.isArray(embeddedTerms)) {
           for (const group of embeddedTerms) {
@@ -387,13 +395,17 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
             }
           }
         }
-        const titleValue = typeof raw.title === "string" ? raw.title : raw.title?.rendered;
-        const descriptionValue = typeof raw.content === "string" ? raw.content : raw.content?.rendered;
+        const titleObject = raw.title && typeof raw.title === "object" ? raw.title : null;
+        const contentObject = raw.content && typeof raw.content === "object" ? raw.content : null;
+        const titleValue = typeof raw.title === "string" ? raw.title : titleObject?.raw || titleObject?.rendered;
+        const descriptionValue = typeof raw.content === "string" ? raw.content : contentObject?.raw || contentObject?.rendered;
         source = {
           ...item,
-          title: titleValue ? titleValue.replace(/&#8217;/g, "’").replace(/&#038;/g, "&").replace(/&#8211;/g, "–").replace(/&#8212;/g, "—").replace(/&amp;/g, "&").replace(/<[^>]*>/g, "").trim() : item.title,
-          description: descriptionValue ?? item.description,
-          url: raw.link ?? item.url,
+          title: typeof titleValue === "string" && titleValue.trim()
+            ? titleValue.replace(/&#8217;/g, "’").replace(/&#038;/g, "&").replace(/&#8211;/g, "–").replace(/&#8212;/g, "—").replace(/&amp;/g, "&").replace(/<[^>]*>/g, "").trim()
+            : item.title,
+          description: typeof descriptionValue === "string" ? descriptionValue : item.description,
+          url: typeof raw.link === "string" ? raw.link : item.url,
           fields,
           categories: Object.keys(taxonomyTerms).length ? taxonomyTerms : item.categories,
         };
