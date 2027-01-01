@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, LoaderCircle, Save, ShieldCheck, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RichTextDescription } from "@/components/rich-text-description";
 import { useAppLoggedIn } from "@/lib/app-session";
 import { fetchExperienceCategories, fetchExperienceLocations, fetchExperienceForEdit, submitExperienceFromApp, updateExperienceFromApp, type ExperienceDraft, type ExperienceTerm } from "@/lib/experiences-account-api";
 import { useSession } from "@/store/session";
@@ -306,7 +307,7 @@ export function ExperienceEditor({ mode, experienceId }: Props) {
   const currentImage = existing?.featured_image || "";
   const currentGallery = existing?.gallery_images ?? [];
   const stepValid = (target: number) => {
-    if (target === 1 && (!title.trim() || !content.trim())) { setError("Enter an experience title and full description before continuing."); return false; }
+    if (target === 1 && (!title.trim() || !content.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim())) { setError("Enter an experience title and full description before continuing."); return false; }
     if (target === 2 && fields.provider_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.provider_email)) { setError("Enter a valid provider contact email."); return false; }
     if (target === 3 && itineraryStops.some((stop) => !String(stop.title ?? "").trim())) {
       setError("Add a title to each itinerary stop, or remove any empty stops.");
@@ -367,7 +368,7 @@ export function ExperienceEditor({ mode, experienceId }: Props) {
       {step===1 && <section className="space-y-4"><h2 className="font-display text-xl font-semibold">Experience details</h2>
         <div><label className={labelClass}>Experience title *</label><input className={inputClass} required maxLength={180} value={title} onChange={(e)=>setTitle(e.target.value)} /></div>
         <div><label className={labelClass}>Short summary</label><textarea className={inputClass} rows={2} maxLength={500} value={excerpt} onChange={(e)=>setExcerpt(e.target.value)} /></div>
-        <div><label className={labelClass}>Full description *</label><textarea className={inputClass} rows={6} required value={content} onChange={(e)=>setContent(e.target.value)} /></div>
+        <div><RichTextDescription id="experience-description" label="Full description *" value={content} onChange={setContent} placeholder="Describe the experience, what guests will do and what makes it special…" maxLength={20000} /></div>
         <div className="grid gap-4 sm:grid-cols-2"><div><label className={labelClass}>Category</label><select className={inputClass} value={categoryId} onChange={(e)=>setCategoryId(Number(e.target.value))}><option value={0}>Choose a category</option>{categories.map((term)=><option key={term.id} value={term.id}>{term.name}</option>)}</select></div><div><label className={labelClass}>Location</label><select className={inputClass} value={locationId} onChange={(e)=>setLocationId(Number(e.target.value))}><option value={0}>Choose a location</option>{locations.map((term)=><option key={term.id} value={term.id}>{term.name}</option>)}</select></div></div>
         {currentImage && <div><p className={labelClass}>Current cover image</p><img src={currentImage} alt="Current experience cover" className="mt-2 max-h-48 w-full rounded-xl object-cover" /></div>}
         <div><label className={labelClass}>Cover image {currentImage ? "(optional replacement)" : ""}</label><input className={inputClass} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e)=>setCoverFile(e.target.files?.[0] ?? null)} /><p className="mt-1 text-xs text-muted-foreground">JPG, PNG or WebP; up to 3 MB.</p></div>

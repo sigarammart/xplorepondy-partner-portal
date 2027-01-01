@@ -4,7 +4,18 @@
   "sideEffects": false,
   "type": "module",
   "overrides": {
-    "nf3": "0.3.17"
+    "nf3": "0.3.17",
+    "seroval": "1.8.9",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.10"
+    },
+    "cross-spawn": "7.1.2",
+    "flatted": "3.5.1",
+    "semver@^6.3.1": "6.3.2",
+    "semver@^7.7.3": "7.8.6",
+    "js-yaml": "4.3.3",
+    "seroval-plugins": "1.7.8",
+    "minimatch@^11.0.8": "11.0.10"
   },
   "scripts": {
     "dev": "node scripts/with-app-env.mjs vite dev --host 0.0.0.0 --port 8080",
@@ -51,7 +62,7 @@
     "@tanstack/react-table": "^8.21.0",
     "@tanstack/router-plugin": "^1.168.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "better-auth": "~1.6.30",
+    "better-auth": "1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -74,7 +85,7 @@
     "tw-animate-css": "^1.3.4",
     "typescript": "^5.7.0",
     "vaul": "^1.1.2",
-    "vite": "^8.3.3",
+    "vite": "^8.3.7",
     "zod": "^4.6.6",
     "zustand": "^5.0.0"
   },
@@ -93,5 +104,8 @@
     "playwright": "^1.62.0",
     "prettier": "^3.4.0",
     "typescript-eslint": "^8.56.1"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   }
 }

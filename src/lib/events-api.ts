@@ -30,7 +30,7 @@ export type XploreEvent = {
   organizerName: string;
   categories: { id: number; name: string; slug: string }[];
   locations: { id: number; name: string; slug: string }[];
-  ticketTypes: { id: string; name: string; price: number; currency: string; quantity: number; salesStart: string; salesEnd: string; minPerOrder: number; maxPerOrder: number }[];
+  ticketTypes: { id: string; name: string; price: number; enquire: boolean; currency: string; quantity: number; salesStart: string; salesEnd: string; minPerOrder: number; maxPerOrder: number; description: string; fastFilling: boolean }[];
   ticketSalesEnabled: boolean;
 };
 
@@ -56,12 +56,15 @@ function normalizeEvent(raw: Record<string, unknown>): XploreEvent {
       id: asText(ticket.id),
       name: asText(ticket.name),
       price: Number(ticket.price ?? 0),
+      enquire: ticket.enquire === true || ticket.enquire === 1 || ticket.enquire === "1",
       currency: asText(ticket.currency) || "INR",
       quantity: Number(ticket.quantity ?? 0),
       salesStart: asText(ticket.sales_start),
       salesEnd: asText(ticket.sales_end),
       minPerOrder: Number(ticket.min_per_order ?? 1),
       maxPerOrder: Number(ticket.max_per_order ?? 10),
+      description: asText(ticket.description),
+      fastFilling: ticket.fast_filling === true || ticket.fast_filling === 1 || ticket.fast_filling === "1",
     }];
   }) : [];
   const normalizeGallery = (value: unknown) => Array.isArray(value) ? value.flatMap((item) => {
@@ -138,12 +141,54 @@ export const fetchXploreEvents = createServerFn({ method: "GET" })
 
 
 export type EventAccountItem = {
-  id: number; title?: string; slug?: string; status?: string; url?: string; start_datetime?: string;
-  venue_name?: string; booking_count?: number; view_count?: number; site_view_count?: number; app_view_count?: number; reference?: string; event_id?: number; event_title?: string;
+  id: number; access_role?: "owner" | "moderator"; owner_email?: string; moderator_emails?: string[]; title?: string; slug?: string; status?: string; review_status?: string; url?: string; start_datetime?: string; end_datetime?: string;
+  description?: string; venue_name?: string; venue_address?: string; event_mode?: string; ticketing_mode?: string; capacity?: number;
+  organizer_name?: string; organizer_email?: string; organizer_phone?: string; things_to_know?: string; terms_and_conditions?: string;
+  cover_image?: string; gallery_images?: string[];
+  ticket_types?: { name: string; price: number; enquire?: boolean; quantity: number; min_per_order: number; max_per_order: number }[];
+  booking_count?: number; view_count?: number; site_view_count?: number; app_view_count?: number; daily_views?: Record<string, { site?: number; app?: number }>; reference?: string; event_id?: number; event_title?: string;
   event_url?: string; ticket_type?: string; quantity?: number; created_at?: string;
   attendee_name?: string; customer_name?: string; attendee_email?: string; customer_email?: string;
   attendee_phone?: string; customer_phone?: string; payment_status?: string; payment_method?: string;
 };
+export type AdminEventSubmission = {
+  id: number;
+  title: string;
+  description: string;
+  status: string;
+  published_status?: string;
+  review_status?: string;
+  revision_type?: "new" | "update";
+  revision_available?: boolean;
+  booking_enabled: boolean;
+  author_name: string;
+  author_email: string;
+  created_at: string;
+  start_datetime: string;
+  end_datetime: string;
+  venue_name: string;
+  venue_address: string;
+  event_mode: string;
+  ticketing_mode: string;
+  capacity: number;
+  organizer_name: string;
+  organizer_email: string;
+  organizer_phone: string;
+  organizer_terms_accepted: true;
+  organizer_terms_version: string;
+  things_to_know: string;
+  terms_and_conditions: string;
+  cover_image: string;
+  gallery_images: string[];
+  ticket_types: { name: string; price: number; enquire: boolean; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
+  event_types: string[];
+  event_type_ids: number[];
+  booking_sites?: { name: string; url: string; logo_url: string }[];
+  url: string;
+  preview_url: string;
+  edit_url: string;
+};
+
 export type EventInboxItem = {
   id: number; notification_type: string; title: string; body: string; url: string;
   event_id: number; event_start_datetime?: string; booking_id: number | null; read_at: string | null; created_at: string;
@@ -180,11 +225,52 @@ async function eventAccountRequest<T>(path: string, email: string, identityToken
   return payload as T;
 }
 
+export const fetchAdminEventSubmissions = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: AdminEventSubmission[]; pending_count: number }>("admin/events", data.email, data.identityToken));
+
+export const updateAdminEventBooking = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), enabled: z.boolean() }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; booking_enabled: boolean; ticket_sales_enabled: boolean; message: string }>(
+    `admin/events/${data.id}/booking`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), enabled: data.enabled }) },
+  ));
+
+
+export const updateAdminEventTypes = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), event_type_ids: z.array(z.number().int().positive()).max(30) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; event_type_ids: number[]; event_types: string[]; message: string }>(
+    `admin/events/${data.id}/types`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), event_type_ids: data.event_type_ids }) },
+  ));
+
+export const moderateEventSubmission = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), decision: z.enum(["approve", "reject"]) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; status: string; review_status: string; message: string }>(
+    `admin/events/${data.id}/moderate`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), decision: data.decision }) },
+  ));
+
+export const updateEventModerators = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), moderatorEmails: z.array(z.string().trim().email().max(254)).max(10) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; moderator_emails: string[]; message: string }>(
+    `my-events/${data.id}/moderators`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), moderator_emails: data.moderatorEmails }) },
+  ));
+
+export const adminAssignEventAccess = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int().positive(), email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), userEmail: z.string().trim().email(), access: z.enum(["owner", "moderator"]) }))
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; access: "owner" | "moderator"; user_email: string; owner_email: string; moderator_emails: string[]; message: string }>(
+    `admin/events/${data.id}/assign-access`, data.email, data.identityToken,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), user_email: data.userEmail.trim().toLowerCase(), access: data.access }) },
+  ));
+
 export const fetchMyEvents = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: EventAccountItem[] }>("my-events", data.email, data.identityToken));
 
 export type EventCategoryOption = { id: number; name: string; slug: string };
+export type EventTypeOption = { id: number; name: string; slug: string; parent: number };
 export type EventPlaceOption = { id: number; title: string; address: string; latitude: number | null; longitude: number | null; image: string };
 export type NewEventPayload = {
   title: string;
@@ -198,14 +284,17 @@ export type NewEventPayload = {
   venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid";
   ticketing_mode: "free" | "paid" | "external";
-  category_id: number;
+  category_ids: number[];
+  event_type_ids: number[];
+  venue_type_ids: number[];
   capacity: number;
   organizer_name: string;
   organizer_email: string;
   organizer_phone: string;
   things_to_know: string;
   terms_and_conditions: string;
-  ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number }[];
+  ticket_types: { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean }[];
+  booking_sites: { name: string; url: string; logo_url?: string; logo_data?: string; logo_name?: string }[];
   cover_image_data?: string;
   cover_image_name?: string;
   gallery_images?: { data: string; name: string }[];
@@ -214,6 +303,14 @@ export type NewEventPayload = {
 export const fetchEventCategories = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: EventCategoryOption[] }>("event-categories", data.email, data.identityToken));
+
+export const fetchVenueTypes = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: EventTypeOption[] }>("venue-types", data.email, data.identityToken));
+
+export const fetchEventTypes = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: EventTypeOption[] }>("event-types", data.email, data.identityToken));
 
 export const searchEventPlaces = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), query: z.string().trim().min(2).max(120) }))
@@ -234,19 +331,28 @@ const newEventSchema = z.object({
   venue_longitude: z.number().min(-180).max(180).nullable(),
   event_mode: z.enum(["in_person", "online", "hybrid"]),
   ticketing_mode: z.enum(["free", "paid", "external"]),
-  category_id: z.number().int().nonnegative(),
+  category_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
+  event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
+  venue_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   capacity: z.number().int().min(0).max(1000000),
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
   organizer_phone: z.string().max(40),
+  organizer_terms_accepted: z.literal(true),
+  organizer_terms_version: z.string().min(1).max(40),
+  social_links: z.object({ instagram: z.string().max(2048).optional().default(""), facebook: z.string().max(2048).optional().default(""), youtube: z.string().max(2048).optional().default(""), twitter: z.string().max(2048).optional().default("") }).optional().default({}),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
+  booking_sites: z.array(z.object({ name: z.string().trim().min(1).max(100), url: z.string().url().max(2048), logo_url: z.string().url().max(2048).optional(), logo_data: z.string().max(1500000).optional(), logo_name: z.string().max(200).optional() })).max(10).optional().default([]),
   ticket_types: z.array(z.object({
     name: z.string().trim().min(1).max(100),
     price: z.number().min(0).max(10000000),
+    enquire: z.boolean().optional().default(false),
     quantity: z.number().int().min(1).max(1000000),
     min_per_order: z.number().int().min(1).max(100),
     max_per_order: z.number().int().min(1).max(100),
+    description: z.string().max(2000).optional().default(""),
+    fast_filling: z.boolean().optional().default(false),
   })).min(1).max(20),
   cover_image_data: z.string().max(4200000).optional(),
   cover_image_name: z.string().max(200).optional(),
@@ -255,21 +361,21 @@ const newEventSchema = z.object({
 
 export const submitEventFromApp = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional(), event: newEventSchema }))
-  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; status: string; message: string }>(
+  .handler(async ({ data }) => eventAccountRequest<{ ok: boolean; id: number; status: string; message: string; booking_sites_saved?: number }>(
     "submit", data.email, data.identityToken,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: data.email.trim().toLowerCase(), ...data.event }) },
   ));
 
-export type EditableTicket = { name: string; price: number; quantity: number; min_per_order: number; max_per_order: number };
+export type EditableTicket = { name: string; price: number; enquire: boolean; quantity: number; min_per_order: number; max_per_order: number; description: string; fast_filling: boolean };
 export type EditableGalleryImage = { id: number; url: string; thumbnail: string; alt: string };
 export type EditableEvent = {
-  id: number; title: string; description: string; status: string;
+  id: number; access_role?: "owner" | "moderator"; moderator_emails?: string[]; title: string; description: string; status: string; published_status?: string; review_status?: string;
   start_datetime: string; end_datetime: string; venue_name: string; venue_address: string;
   venue_listing_id: number; venue_latitude: number | null; venue_longitude: number | null;
   event_mode: "in_person" | "online" | "hybrid"; ticketing_mode: "free" | "paid" | "external";
-  category_id: number; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string;
+  category_ids: number[]; category_id?: number; event_type_ids: number[]; venue_type_ids: number[]; capacity: number; organizer_name: string; organizer_email: string; organizer_phone: string; social_links?: { instagram: string; facebook: string; youtube: string; twitter: string };
   things_to_know: string; terms_and_conditions: string; cover_image: string;
-  gallery_images: EditableGalleryImage[]; ticket_types: EditableTicket[];
+  gallery_images: EditableGalleryImage[]; ticket_types: EditableTicket[]; booking_sites: { name: string; url: string; logo_url: string }[];
 };
 
 const eventEditFields = {
@@ -284,14 +390,18 @@ const eventEditFields = {
   venue_longitude: z.number().min(-180).max(180).nullable(),
   event_mode: z.enum(["in_person", "online", "hybrid"]),
   ticketing_mode: z.enum(["free", "paid", "external"]),
-  category_id: z.number().int().nonnegative(),
+  category_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
+  event_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
+  venue_type_ids: z.array(z.number().int().positive()).max(30).optional().default([]),
   capacity: z.number().int().min(0).max(1000000),
   organizer_name: z.string().trim().min(1).max(180),
   organizer_email: z.string().trim().email().max(254),
   organizer_phone: z.string().max(40),
+  social_links: z.object({ instagram: z.string().max(2048).optional().default(""), facebook: z.string().max(2048).optional().default(""), youtube: z.string().max(2048).optional().default(""), twitter: z.string().max(2048).optional().default("") }).optional().default({}),
   things_to_know: z.string().max(5000),
   terms_and_conditions: z.string().max(5000),
-  ticket_types: z.array(z.object({ name: z.string().trim().min(1).max(100), price: z.number().min(0).max(10000000), quantity: z.number().int().min(1).max(1000000), min_per_order: z.number().int().min(1).max(100), max_per_order: z.number().int().min(1).max(100) })).min(1).max(20),
+  booking_sites: z.array(z.object({ name: z.string().trim().min(1).max(100), url: z.string().url().max(2048), logo_url: z.string().url().max(2048).optional(), logo_data: z.string().max(1500000).optional(), logo_name: z.string().max(200).optional() })).max(10).optional().default([]),
+  ticket_types: z.array(z.object({ name: z.string().trim().min(1).max(100), price: z.number().min(0).max(10000000), enquire: z.boolean().optional().default(false), quantity: z.number().int().min(1).max(1000000), min_per_order: z.number().int().min(1).max(100), max_per_order: z.number().int().min(1).max(100), description: z.string().max(2000).optional().default(""), fast_filling: z.boolean().optional().default(false) })).min(1).max(20),
   cover_image_data: z.string().max(4200000).optional(),
   cover_image_name: z.string().max(200).optional(),
   gallery_images: z.array(z.object({ data: z.string().max(4200000), name: z.string().max(200) })).max(8).optional(),
@@ -332,11 +442,20 @@ export const fetchMyEventBookings = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
   .handler(async ({ data }) => eventAccountRequest<{ items: EventAccountItem[] }>("bookings", data.email, data.identityToken));
 
+export type AdminEventBookingItem = EventOwnerBookingItem & {
+  order_total?: string; payment_method?: string; payment_status_label?: string; order_id?: number;
+  payment_status?: string; customer_phone?: string;
+};
+
 export type EventOwnerBookingItem = {
   id: number; reference?: string; event_id?: number; event_title?: string; event_slug?: string; event_url?: string;
   start_datetime?: string; venue_name?: string; customer_name?: string; customer_email?: string;
   ticket_type?: string; quantity?: number; status?: string; payment_status?: string; checked_in?: boolean; checked_in_at?: string; created_at?: string;
 };
+
+export const fetchAdminEventBookings = createServerFn({ method: "GET" })
+  .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
+  .handler(async ({ data }) => eventAccountRequest<{ items: AdminEventBookingItem[]; total: number }>("admin/bookings", data.email, data.identityToken));
 
 export const fetchMyOwnedEventBookings = createServerFn({ method: "GET" })
   .validator(z.object({ email: z.string().trim().email(), identityToken: z.string().max(4096).optional() }))
