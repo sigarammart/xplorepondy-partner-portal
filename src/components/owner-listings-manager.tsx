@@ -43,6 +43,19 @@ function matchingCategoryFieldGroups(schema: FormSchema | null, selectedCategory
   );
 }
 
+function normalizeCategoryCheckboxValues(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap((item) => normalizeCategoryCheckboxValues(item));
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).flatMap(([key, item]) => {
+      if (item === true || ["1", "true", "yes", "on"].includes(String(item).toLowerCase())) return [key];
+      if (item === false || item == null || item === "" || item === 0 || item === "0") return [];
+      return [String(item)];
+    });
+  }
+  if (value == null || value === "" || value === false || value === 0 || value === "0") return [];
+  return [String(value)];
+}
+
 
 function RichTextDescription({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const editorRef = useRef<HTMLDivElement>(null);
@@ -487,9 +500,9 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     for (const fieldId of categoryFieldIds) {
       const schemaField = schema?.fields.find((field) => field.id === fieldId);
       const value = source.fields?.[fieldId];
-      nextCategoryFields[fieldId] = value == null
-        ? (schemaField?.type === "checkbox" ? [] : "")
-        : (schemaField?.type === "checkbox" ? (Array.isArray(value) ? value : [value]) : value);
+      nextCategoryFields[fieldId] = schemaField?.type === "checkbox"
+        ? normalizeCategoryCheckboxValues(value)
+        : value == null ? "" : value;
     }
     // Existing Listeo media is stored separately from ordinary listing
     // fields: _gallery is an attachment-ID => URL map and _thumbnail_id is
