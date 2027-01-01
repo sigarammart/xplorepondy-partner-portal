@@ -401,8 +401,10 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
         }
         // Media keys are not ordinary text inputs, but must be retained for
         // the existing-photo preview in the edit form.
-        fields._gallery = valueFor("_gallery");
-        fields._thumbnail_id = valueFor("_thumbnail_id");
+        const galleryValue = valueFor("_gallery");
+        const thumbnailValue = valueFor("_thumbnail_id");
+        if (galleryValue !== "") fields._gallery = galleryValue;
+        if (thumbnailValue !== "") fields._thumbnail_id = thumbnailValue;
         const taxonomyTerms: Record<string, Array<{ id: number; name: string; slug: string }>> = {};
         const embeddedTerms = raw._embedded?.["wp:term"];
         if (Array.isArray(embeddedTerms)) {
