@@ -364,15 +364,20 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   async function startEdit(item: OwnerManagedListing) {
     setFormError("");
     let source = item;
-    // Listing and moderator directory rows can be summaries without the
-    // complete WordPress meta. Load the individual public record for every edit.
+    // Directory rows may be summaries. Load the authenticated detail record
+    // so owners and administrators receive the registered WordPress edit fields.
     try {
         const raw = await fetchAdminListingDetail({ data: { listingId: item.id, ...ownerIdentity } }) as {
           id?: number;
           title?: string | { rendered?: string; raw?: string };
           content?: string | { rendered?: string; raw?: string };
+          description?: string;
           excerpt?: string | { rendered?: string; raw?: string };
           link?: string;
+          url?: string;
+          featured_image?: string | null;
+          fields?: Record<string, unknown>;
+          categories?: Record<string, Array<{ id: number; name: string; slug: string }>>;
           meta?: Record<string, unknown>;
           _embedded?: Record<string, Array<Array<{ id: number; name: string; slug: string; taxonomy?: string }>>>;
           [key: string]: unknown;
@@ -393,7 +398,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
         };
         // Prefer real REST meta values, falling back to any fields that the
         // admin-list endpoint happened to include.
-        const fields: Record<string, unknown> = { ...(item.fields ?? {}) };
+        const fields: Record<string, unknown> = { ...(item.fields ?? {}), ...(raw.fields ?? {}) };
         for (const key of Object.keys(emptyListingFields())) {
           const metaValue = valueFor(key);
           if (metaValue !== "") fields[key] = metaValue;
@@ -419,16 +424,17 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
         const titleObject = raw.title && typeof raw.title === "object" ? raw.title : null;
         const contentObject = raw.content && typeof raw.content === "object" ? raw.content : null;
         const titleValue = typeof raw.title === "string" ? raw.title : titleObject?.raw || titleObject?.rendered;
-        const descriptionValue = typeof raw.content === "string" ? raw.content : contentObject?.raw || contentObject?.rendered;
+        const descriptionValue = typeof raw.content === "string" ? raw.content : contentObject?.raw || contentObject?.rendered || raw.description;
         source = {
           ...item,
           title: typeof titleValue === "string" && titleValue.trim()
             ? titleValue.replace(/&#8217;/g, "’").replace(/&#038;/g, "&").replace(/&#8211;/g, "–").replace(/&#8212;/g, "—").replace(/&amp;/g, "&").replace(/<[^>]*>/g, "").trim()
             : item.title,
           description: typeof descriptionValue === "string" ? descriptionValue : item.description,
-          url: typeof raw.link === "string" ? raw.link : item.url,
+          url: typeof raw.link === "string" ? raw.link : typeof raw.url === "string" ? raw.url : item.url,
+          featured_image: typeof raw.featured_image === "string" ? raw.featured_image : item.featured_image,
           fields,
-          categories: Object.keys(taxonomyTerms).length ? taxonomyTerms : item.categories,
+          categories: Object.keys(taxonomyTerms).length ? taxonomyTerms : raw.categories ?? item.categories,
         };
     } catch (reason) {
       if (isAdministrator) {
