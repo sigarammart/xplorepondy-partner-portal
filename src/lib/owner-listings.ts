@@ -433,11 +433,11 @@ export const fetchAdminListingDetail = createServerFn({ method: "GET" })
   .validator(ownerIdentitySchema.extend({ listingId: z.number().int().positive() }))
   .handler(async ({ data }) => {
     const { listingId, email, identityToken } = data;
-    // Fetch the individual public listing record server-side so the edit form
-    // gets its content, registered meta fields, and taxonomy terms—not only
-    // the summary fields returned by the paginated administrator directory.
+    // The public WordPress REST response omits private listing meta such as
+    // contact details and opening hours. Use the authenticated owner-listings
+    // endpoint, which returns the registered edit fields for owners/admins.
     return ownerRequest(
-      `/wp-json/wp/v2/listing/${listingId}?_embed=1`,
+      `/wp-json/xplore/v1/owner/listings/${listingId}`,
       "GET",
       undefined,
       { email, identityToken },
