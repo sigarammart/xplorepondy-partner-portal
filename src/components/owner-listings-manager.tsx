@@ -746,6 +746,30 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
             {query && terms.filter((term) => term.name.toLowerCase().includes(query)).length > 40 && <p className="mt-1 text-xs text-muted-foreground">Showing the first 40 matches. Refine your search for more specific results.</p>}
           </fieldset>;
         })}
+        {matchingCategoryFieldGroups(schema, taxonomies.listing_category ?? []).map((group) => <fieldset key={group.id} className="mt-5 rounded-xl border border-primary/20 bg-primary/[0.03] p-3 sm:col-span-2">
+          <legend className="px-1 text-sm font-semibold">{group.label}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {group.fields.map((fieldId) => {
+              const field = schema?.fields.find((candidate) => candidate.id === fieldId);
+              if (!field || field.type === "repeater") return null;
+              const rawValue = categoryFields[field.id];
+              const selectedValues = Array.isArray(rawValue) ? rawValue.map(String) : [];
+              const scalarValue = rawValue == null || Array.isArray(rawValue) ? "" : String(rawValue);
+              if (field.type === "checkbox") {
+                const options = field.options ?? [];
+                if (options.length === 0) return <label key={field.id} className="block text-sm font-medium">{field.label}<textarea value={selectedValues.join(", ")} onChange={(event) => setCategoryFields((current) => ({ ...current, [field.id]: event.target.value.split(",").map((value) => value.trim()).filter(Boolean) }))} placeholder="Enter values separated by commas" className="mt-1.5 min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal"/></label>;
+                return <fieldset key={field.id} className="rounded-xl border border-border/70 p-3">
+                  <legend className="px-1 text-sm font-medium">{field.label}</legend>
+                  <div className="grid gap-1 sm:grid-cols-2">{options.map((option) => <label key={option.value} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={selectedValues.includes(option.value)} onChange={(event) => setCategoryFields((current) => ({ ...current, [field.id]: event.target.checked ? [...selectedValues, option.value] : selectedValues.filter((value) => value !== option.value) }))} className="size-4 rounded border-border"/><span>{option.label}</span></label>)}</div>
+                </fieldset>;
+              }
+              if (field.type === "wysiwyg") return <label key={field.id} className="block text-sm font-medium">{field.label}<textarea value={scalarValue} onChange={(event) => setCategoryFields((current) => ({ ...current, [field.id]: event.target.value }))} className="mt-1.5 min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm font-normal"/></label>;
+              if (field.type === "boolean") return <label key={field.id} className="block text-sm font-medium">{field.label}<select value={scalarValue} onChange={(event) => setCategoryFields((current) => ({ ...current, [field.id]: event.target.value === "true" }))} className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal"><option value="">Not supplied</option><option value="true">Yes</option><option value="false">No</option></select></label>;
+              if (field.type === "media_ids" || field.type === "attachment_list") return <label key={field.id} className="block text-sm font-medium">{field.label}<input type="text" value={selectedValues.join(", ")} onChange={(event) => setCategoryFields((current) => ({ ...current, [field.id]: event.target.value.split(",").map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0) }))} placeholder="Attachment IDs, separated by commas" className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal"/></label>;
+              return <label key={field.id} className="block text-sm font-medium">{field.label}<input type={field.type === "number" ? "number" : field.type === "url" ? "url" : "text"} value={scalarValue} onChange={(event) => setCategoryFields((current) => ({ ...current, [field.id]: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal"/></label>;
+            })}
+          </div>
+        </fieldset>)}
         {!schema && <p className="mt-4 text-xs text-muted-foreground">Category choices will appear when the WordPress form schema is available.</p>}
           <fieldset className="rounded-xl border border-border/70 p-3 sm:col-span-2">
             <legend className="px-1 text-sm font-semibold">Opening hours</legend>
