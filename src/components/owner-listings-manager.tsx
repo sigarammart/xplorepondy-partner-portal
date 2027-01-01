@@ -393,6 +393,10 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
           if (metaValue !== "") fields[key] = metaValue;
           else if (fields[key] === undefined || fields[key] === null) fields[key] = "";
         }
+        // Media keys are not ordinary text inputs, but must be retained for
+        // the existing-photo preview in the edit form.
+        fields._gallery = valueFor("_gallery");
+        fields._thumbnail_id = valueFor("_thumbnail_id");
         const taxonomyTerms: Record<string, Array<{ id: number; name: string; slug: string }>> = {};
         const embeddedTerms = raw._embedded?.["wp:term"];
         if (Array.isArray(embeddedTerms)) {
