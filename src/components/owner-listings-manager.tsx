@@ -18,10 +18,30 @@ type OwnerSubmission = {
   created_gmt?: string; review_note?: string; submitted_fields?: string[];
 };
 type ListingsResponse = { items: OwnerManagedListing[]; submissions: OwnerSubmission[] };
+type FormField = { id: string; label: string; type: string; options?: Array<{ value: string; label: string }> };
+type CategoryFieldGroup = { id: string; label: string; category_ids: number[]; fields: string[] };
 type FormSchema = {
-  fields: Array<{ id: string; label: string; type: string }>;
+  fields: FormField[];
+  category_field_groups?: CategoryFieldGroup[];
   taxonomies: Record<string, Array<{ id: number; name: string; slug: string; parent: number }>>;
 };
+
+function matchingCategoryFieldGroups(schema: FormSchema | null, selectedCategoryIds: number[]): CategoryFieldGroup[] {
+  if (!schema || selectedCategoryIds.length === 0) return [];
+  const terms = schema.taxonomies.listing_category ?? [];
+  const byId = new Map(terms.map((term) => [term.id, term]));
+  const selectedAndAncestorIds = new Set<number>();
+  for (const selectedId of selectedCategoryIds) {
+    let term = byId.get(Number(selectedId));
+    while (term && !selectedAndAncestorIds.has(term.id)) {
+      selectedAndAncestorIds.add(term.id);
+      term = term.parent ? byId.get(term.parent) : undefined;
+    }
+  }
+  return (schema.category_field_groups ?? []).filter((group) =>
+    group.category_ids.some((categoryId) => selectedAndAncestorIds.has(Number(categoryId)))
+  );
+}
 
 
 function RichTextDescription({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -146,6 +166,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [fields, setFields] = useState<Record<string, string>>(() => emptyListingFields());
+  const [categoryFields, setCategoryFields] = useState<Record<string, unknown>>({});
   const [openingHours, setOpeningHours] = useState<Record<string, DayIntervals>>(() => emptyOpeningHours());
   const [addressQuery, setAddressQuery] = useState("");
   const [galleryUploads, setGalleryUploads] = useState<Array<{ id: number; url: string; name: string }>>([]);
@@ -359,7 +380,8 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   }, [loggedIn, isAdministrator, email, identityToken]);
 
   function startNew() {
-    setEditing(null); setTitle(""); setDescription(""); setFields(emptyListingFields()); setOpeningHours(emptyOpeningHours()); setGalleryUploads([]); setFeaturedUpload(null); setEnableReservation(false); setAddressQuery(""); setAddressHits([]); setTaxonomies({}); setTaxonomySearch({}); setFormError(""); setFormOpen(true);
+    const nextCategoryFields = Object.fromEntries((schema?.fields ?? []).map((field) => [field.id, field.type === "checkbox" ? [] : ""]));
+    setEditing(null); setTitle(""); setDescription(""); setFields(emptyListingFields()); setCategoryFields(nextCategoryFields); setOpeningHours(emptyOpeningHours()); setGalleryUploads([]); setFeaturedUpload(null); setEnableReservation(false); setAddressQuery(""); setAddressHits([]); setTaxonomies({}); setTaxonomySearch({}); setFormError(""); setFormOpen(true);
   }
   async function startEdit(item: OwnerManagedListing) {
     setFormError("");
@@ -459,6 +481,15 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     }
     const nextTaxonomies: Record<string, number[]> = {};
     for (const [taxonomy, terms] of Object.entries(source.categories ?? {})) nextTaxonomies[taxonomy] = terms.map((term) => term.id);
+    const categoryFieldIds = [...new Set((schema?.category_field_groups ?? []).flatMap((group) => group.fields))];
+    const nextCategoryFields: Record<string, unknown> = {};
+    for (const fieldId of categoryFieldIds) {
+      const schemaField = schema?.fields.find((field) => field.id === fieldId);
+      const value = source.fields?.[fieldId];
+      nextCategoryFields[fieldId] = value == null
+        ? (schemaField?.type === "checkbox" ? [] : "")
+        : (schemaField?.type === "checkbox" ? (Array.isArray(value) ? value : [value]) : value);
+    }
     // Existing Listeo media is stored separately from ordinary listing
     // fields: _gallery is an attachment-ID => URL map and _thumbnail_id is
     // the selected cover attachment.
@@ -476,7 +507,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
       ? { id: thumbnailId, url: featuredUrl, name: featuredUrl.split("/").pop() || "Featured image" }
       : null);
     setEditing(source); setTitle(source.title); setDescription(source.description ?? ""); setEnableReservation(false);
-    setFields(nextFields); setAddressQuery(nextFields.friendly_address || nextFields.address || ""); setAddressHits([]); setTaxonomies(nextTaxonomies); setTaxonomySearch({}); setFormError(""); setFormOpen(true);
+    setFields(nextFields); setCategoryFields(nextCategoryFields); setAddressQuery(nextFields.friendly_address || nextFields.address || ""); setAddressHits([]); setTaxonomies(nextTaxonomies); setTaxonomySearch({}); setFormError(""); setFormOpen(true);
   }
   async function submitClaim(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -516,7 +547,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     }
     intervalFields.gallery = galleryUploads.map((item) => item.id);
     intervalFields.screenshot = featuredUpload?.id ?? 0;
-    const payload = { title: title.trim(), description, fields: intervalFields, taxonomies };
+    const payload = { title: title.trim(), description, fields: { ...intervalFields, ...categoryFields }, taxonomies };
     try {
       let savedListingId = editing?.id ?? 0;
       if (editing) {
