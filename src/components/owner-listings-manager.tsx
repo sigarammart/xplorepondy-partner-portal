@@ -380,7 +380,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   }, [loggedIn, isAdministrator, email, identityToken]);
 
   function startNew() {
-    const nextCategoryFields = Object.fromEntries((schema?.fields ?? []).map((field) => [field.id, field.type === "checkbox" ? [] : ""]));
+    const nextCategoryFields = Object.fromEntries((schema?.fields ?? []).filter((field) => field.groups?.length && field.type !== "repeater").map((field) => [field.id, field.type === "checkbox" ? [] : ""]));
     setEditing(null); setTitle(""); setDescription(""); setFields(emptyListingFields()); setCategoryFields(nextCategoryFields); setOpeningHours(emptyOpeningHours()); setGalleryUploads([]); setFeaturedUpload(null); setEnableReservation(false); setAddressQuery(""); setAddressHits([]); setTaxonomies({}); setTaxonomySearch({}); setFormError(""); setFormOpen(true);
   }
   async function startEdit(item: OwnerManagedListing) {
@@ -481,7 +481,8 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     }
     const nextTaxonomies: Record<string, number[]> = {};
     for (const [taxonomy, terms] of Object.entries(source.categories ?? {})) nextTaxonomies[taxonomy] = terms.map((term) => term.id);
-    const categoryFieldIds = [...new Set((schema?.category_field_groups ?? []).flatMap((group) => group.fields))];
+    const categoryFieldIds = [...new Set((schema?.category_field_groups ?? []).flatMap((group) => group.fields))]
+      .filter((fieldId) => schema?.fields.some((field) => field.id === fieldId && field.type !== "repeater"));
     const nextCategoryFields: Record<string, unknown> = {};
     for (const fieldId of categoryFieldIds) {
       const schemaField = schema?.fields.find((field) => field.id === fieldId);
