@@ -372,9 +372,18 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
           [key: string]: unknown;
         };
         const meta = raw.meta ?? {};
+        // Some partner/WordPress responses expose get_post_meta() values as
+        // one-element arrays (e.g. _phone: ["..."]). Unwrap those scalar
+        // wrappers while preserving associative gallery objects.
+        const normalizeMetaValue = (value: unknown): unknown => {
+          let normalized = value;
+          while (Array.isArray(normalized) && normalized.length === 1) normalized = normalized[0];
+          return normalized;
+        };
         const valueFor = (key: string): unknown => {
           const candidates = [meta[key], meta[`_${key}`], meta[key.replace(/^_/, "")]];
-          return candidates.find((value) => value !== undefined && value !== null && value !== "") ?? "";
+          const found = candidates.find((value) => value !== undefined && value !== null && value !== "");
+          return found === undefined ? "" : normalizeMetaValue(found);
         };
         // Prefer real REST meta values, falling back to any fields that the
         // admin-list endpoint happened to include.
@@ -426,6 +435,22 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     }
     const nextTaxonomies: Record<string, number[]> = {};
     for (const [taxonomy, terms] of Object.entries(source.categories ?? {})) nextTaxonomies[taxonomy] = terms.map((term) => term.id);
+    // Existing Listeo media is stored separately from ordinary listing
+    // fields: _gallery is an attachment-ID => URL map and _thumbnail_id is
+    // the selected cover attachment.
+    const rawGallery = source.fields?._gallery;
+    const galleryMap = rawGallery && typeof rawGallery === "object" && !Array.isArray(rawGallery)
+      ? rawGallery as Record<string, unknown>
+      : {};
+    const nextGallery = Object.entries(galleryMap)
+      .map(([id, url]) => ({ id: Number(id), url: String(url ?? ""), name: String(url ?? "").split("/").pop() || `Image ${id}` }))
+      .filter((image) => Number.isFinite(image.id) && image.id > 0 && /^https?:\\/\\//i.test(image.url));
+    const thumbnailId = Number(source.fields?._thumbnail_id ?? source.fields?.thumbnail_id ?? 0);
+    const featuredUrl = source.featured_image || nextGallery.find((image) => image.id === thumbnailId)?.url || "";
+    setGalleryUploads(nextGallery);
+    setFeaturedUpload(featuredUrl && thumbnailId > 0
+      ? { id: thumbnailId, url: featuredUrl, name: featuredUrl.split("/").pop() || "Featured image" }
+      : null);
     setEditing(source); setTitle(source.title); setDescription(source.description ?? ""); setEnableReservation(false);
     setFields(nextFields); setAddressQuery(nextFields.friendly_address || nextFields.address || ""); setAddressHits([]); setTaxonomies(nextTaxonomies); setTaxonomySearch({}); setFormError(""); setFormOpen(true);
   }
