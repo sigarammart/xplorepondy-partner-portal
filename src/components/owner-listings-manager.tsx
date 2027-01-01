@@ -181,6 +181,14 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   const [fields, setFields] = useState<Record<string, string>>(() => emptyListingFields());
   const [categoryFields, setCategoryFields] = useState<Record<string, unknown>>({});
   const [openingHours, setOpeningHours] = useState<Record<string, DayIntervals>>(() => emptyOpeningHours());
+  const copyTimeToAllDays = (field: "open" | "close", intervalIndex: number, value: string) => {
+    setOpeningHours((current) => Object.fromEntries(OPENING_HOURS.map(({ key: dayKey }) => {
+      const intervals = [...(current[dayKey] ?? [{ open: "", close: "" }])];
+      while (intervals.length <= intervalIndex) intervals.push({ open: "", close: "" });
+      intervals[intervalIndex] = { ...intervals[intervalIndex], [field]: value };
+      return [dayKey, intervals];
+    })));
+  };
   const [addressQuery, setAddressQuery] = useState("");
   const [galleryUploads, setGalleryUploads] = useState<Array<{ id: number; url: string; name: string }>>([]);
   const [featuredUpload, setFeaturedUpload] = useState<{ id: number; url: string; name: string } | null>(null);
@@ -797,8 +805,8 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
                 </div>
                 <div className="space-y-2">
                   {(openingHours[key] ?? [{ open: "", close: "" }]).map((interval, index) => <div key={index} className="grid grid-cols-2 gap-2">
-                    <label className="text-xs text-muted-foreground">Opening Time<input type="time" value={interval.open} onChange={(event) => setOpeningHours((current) => ({ ...current, [key]: (current[key] ?? []).map((entry, i) => i === index ? { ...entry, open: event.target.value } : entry) }))} className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"/></label>
-                    <label className="text-xs text-muted-foreground">Closing Time<input type="time" value={interval.close} onChange={(event) => setOpeningHours((current) => ({ ...current, [key]: (current[key] ?? []).map((entry, i) => i === index ? { ...entry, close: event.target.value } : entry) }))} className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"/></label>
+                    <label className="text-xs text-muted-foreground">Opening Time<input type="time" value={interval.open} onChange={(event) => setOpeningHours((current) => ({ ...current, [key]: (current[key] ?? []).map((entry, i) => i === index ? { ...entry, open: event.target.value } : entry) }))} className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"/><button type="button" onClick={() => copyTimeToAllDays("open", index, interval.open)} className="mt-1 rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">Copy to all days</button></label>
+                    <label className="text-xs text-muted-foreground">Closing Time<input type="time" value={interval.close} onChange={(event) => setOpeningHours((current) => ({ ...current, [key]: (current[key] ?? []).map((entry, i) => i === index ? { ...entry, close: event.target.value } : entry) }))} className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"/><button type="button" onClick={() => copyTimeToAllDays("close", index, interval.close)} className="mt-1 rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">Copy to all days</button></label>
                   </div>)}
                 </div>
               </div>)}
