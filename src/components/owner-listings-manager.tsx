@@ -448,7 +448,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
       : {};
     const nextGallery = Object.entries(galleryMap)
       .map(([id, url]) => ({ id: Number(id), url: String(url ?? ""), name: String(url ?? "").split("/").pop() || `Image ${id}` }))
-      .filter((image) => Number.isFinite(image.id) && image.id > 0 && /^https?:\\/\\//i.test(image.url));
+      .filter((image) => Number.isFinite(image.id) && image.id > 0 && (image.url.startsWith("https://") || image.url.startsWith("http://")));
     const thumbnailId = Number(source.fields?._thumbnail_id ?? source.fields?.thumbnail_id ?? 0);
     const featuredUrl = source.featured_image || nextGallery.find((image) => image.id === thumbnailId)?.url || "";
     setGalleryUploads(nextGallery);
