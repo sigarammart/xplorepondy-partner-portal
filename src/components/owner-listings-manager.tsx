@@ -355,12 +355,9 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
   async function startEdit(item: OwnerManagedListing) {
     setFormError("");
     let source = item;
-    // Always load the full WordPress record for administrator edits. The
-    // admin directory response may contain a partial `fields` object:
-    // checking only whether it is non-empty skips the detail fetch and leaves
-    // content, hours and other metadata unpopulated in the editor.
-    if (isAdministrator) {
-      try {
+    // Listing and moderator directory rows can be summaries without the
+    // complete WordPress meta. Load the individual public record for every edit.
+    try {
         const raw = await fetchAdminListingDetail({ data: { listingId: item.id, ...ownerIdentity } }) as {
           id?: number;
           title?: string | { rendered?: string; raw?: string };
@@ -422,10 +419,12 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
           fields,
           categories: Object.keys(taxonomyTerms).length ? taxonomyTerms : item.categories,
         };
-      } catch (reason) {
+    } catch (reason) {
+      if (isAdministrator) {
         toast.error(reason instanceof Error ? reason.message : "Could not load the full listing details.");
         return;
       }
+      // Keep owner-list data as a fallback if the public detail request fails.
     }
     const nextFields: Record<string, string> = emptyListingFields();
     for (const key of Object.keys(nextFields)) {
