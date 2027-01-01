@@ -18,7 +18,7 @@ type OwnerSubmission = {
   created_gmt?: string; review_note?: string; submitted_fields?: string[];
 };
 type ListingsResponse = { items: OwnerManagedListing[]; submissions: OwnerSubmission[] };
-type FormField = { id: string; label: string; type: string; options?: Array<{ value: string; label: string }> };
+type FormField = { id: string; label: string; type: string; groups?: string[]; options?: Array<{ value: string; label: string }> };
 type CategoryFieldGroup = { id: string; label: string; category_ids: number[]; fields: string[] };
 type FormSchema = {
   fields: FormField[];
