@@ -10,6 +10,7 @@ type OwnerManagedListing = {
   id: number; title: string; description?: string; status: string; url?: string; owner_email?: string; author_email?: string; email?: string; owner?: { email?: string }; author?: { email?: string };
   modified_gmt?: string; featured_image?: string | null;
   fields?: Record<string, unknown>;
+  can_propose_edit?: boolean;
   categories?: Record<string, Array<{ id: number; name: string; slug: string }>>;
 };
 type OwnerSubmission = {
@@ -29,7 +30,7 @@ function RichTextDescription({ value, onChange }: { value: string; onChange: (va
 
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor || lastValueRef.current === value) return;
+    if (!editor) return;
     if (editor.innerHTML !== value) editor.innerHTML = value;
     lastValueRef.current = value;
   }, [value]);
@@ -249,7 +250,15 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
       return { ...ownerResult, items: listingItems, totalPages: Math.max(1, Number(response.total_pages) || 1) };
     }
     const listingItems = Array.isArray(ownerResult.items) ? ownerResult.items : [];
-    return { ...ownerResult, items: listingItems, totalPages: Math.max(1, Math.ceil(listingItems.length / listingsPerPage)) };
+    const ownedItems = Array.isArray((ownerResult as { owned_items?: OwnerManagedListing[] }).owned_items)
+      ? (ownerResult as { owned_items: OwnerManagedListing[] }).owned_items
+      : listingItems;
+    const ownedIds = new Set(ownedItems.map((listing) => Number(listing.id)));
+    return {
+      ...ownerResult,
+      items: listingItems.map((listing) => ({ ...listing, can_propose_edit: ownedIds.has(Number(listing.id)) })),
+      totalPages: Math.max(1, Math.ceil(listingItems.length / listingsPerPage)),
+    };
   }
 
   async function loadAdminListingPage(page: number) {
@@ -611,7 +620,7 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
     {filteredItems.length > 0 && <><div className="mt-4 space-y-2">{paginatedItems.map((item) => <article key={item.id} className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-background p-3 sm:flex-row sm:items-center">
       {item.featured_image ? <img src={item.featured_image} alt="" className="size-16 shrink-0 rounded-xl object-cover"/> : <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Store className="size-6"/></div>}
       <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.title}</h3><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(item.status)}`}>{statusLabel(item.status)}</span></div><p className="mt-1 text-xs text-muted-foreground">Listing ID: {item.id}{item.modified_gmt ? ` · Updated ${new Date(item.modified_gmt).toLocaleDateString()}` : ""}</p>{item.owner_email && <p className="mt-1 text-xs text-muted-foreground">Owner email: <a href={`mailto:${item.owner_email}`} className="font-medium text-foreground hover:text-primary hover:underline">{item.owner_email}</a></p>}{item.url && item.status === "publish" && <a href={item.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-medium text-primary hover:underline">View listing <ExternalLink className="ml-1 inline size-3.5"/></a>}</div>
-      <Button size="sm" variant="outline" onClick={() => startEdit(item)}><Pencil className="mr-2 size-4"/>Propose edit</Button>
+      {(isAdministrator || item.can_propose_edit) && <Button size="sm" variant="outline" onClick={() => startEdit(item)}><Pencil className="mr-2 size-4"/>Propose edit</Button>}
     </article>)}</div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
         <p className="text-xs text-muted-foreground">Showing {((listingPage - 1) * listingsPerPage) + 1}–{Math.min(listingPage * listingsPerPage, filteredItems.length)} of {filteredItems.length} listings</p>
