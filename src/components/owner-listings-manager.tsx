@@ -399,6 +399,10 @@ export function OwnerListingsManager({ loggedIn, isAdministrator, allowedListing
         // Prefer real REST meta values, falling back to any fields that the
         // admin-list endpoint happened to include.
         const fields: Record<string, unknown> = { ...(item.fields ?? {}), ...(raw.fields ?? {}) };
+        // The WordPress field registry calls these gallery and screenshot;
+        // the form uses the underlying Listeo meta names for preview handling.
+        if (fields._gallery === undefined && raw.fields?.gallery !== undefined) fields._gallery = raw.fields.gallery;
+        if (fields._thumbnail_id === undefined && raw.fields?.screenshot !== undefined) fields._thumbnail_id = raw.fields.screenshot;
         for (const key of Object.keys(emptyListingFields())) {
           const metaValue = valueFor(key);
           if (metaValue !== "") fields[key] = metaValue;
